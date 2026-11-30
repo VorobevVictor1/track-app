@@ -1,6 +1,6 @@
 import numpy as np
 import numpy.typing as npt
-from .data_models import ROI
+from src.track.data_model.data_models import ROI
 
 
 class GrainAttributeAssignmentError(ValueError, TypeError):

@@ -1,4 +1,4 @@
-from ..data_model.data_models import CalculationRequest, CalculationResult
+from src.track.data_model.data_models import CalculationRequest, CalculationResult
 import numpy as np
 from skimage.measure import label
 

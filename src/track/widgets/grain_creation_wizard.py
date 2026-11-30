@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from pymmcore_plus import CMMCorePlus
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import (
     QWizard,
@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QCheckBox,
     QPushButton,
+    QMessageBox
 )
 
 from src.track.data_model.grain_cls import Grain, GrainAttributeAssignmentError
@@ -54,10 +55,11 @@ class IntroPage(QWizardPage):
         id_layout.addWidget(self.id_edit)
         layout.addLayout(id_layout)
 
-        self.chb_refl_edf = QCheckBox("Add reflected EDF image")
-        self.chb_transm_stack = QCheckBox("Add z-stack of transmittted images")
-        self.chb_transm_edf = QCheckBox("Add transmitted EDF image")
+        self.chb_refl_edf = QCheckBox("Add reflected light EDF image")
+        self.chb_transm_stack = QCheckBox("Add z-stack of transmittted light images")
+        self.chb_transm_edf = QCheckBox("Add transmitted light EDF image")
 
+        self.chb_transm_stack.hide() #NOTE: This function is not implemented yet
         layout.addWidget(self.chb_refl_edf)
         layout.addWidget(self.chb_transm_stack)
         layout.addWidget(self.chb_transm_edf)
@@ -129,7 +131,7 @@ class ImageSnapPage(QWizardPage):
 class SurfacePage(ImageSnapPage):
     def __init__(self, type: str, microscope_controller: "CMMCorePlus", parent=None):
         super().__init__(
-            f"Snap {type} surface image",
+            f"Snap {type.lower()} surface image",
             "Press button to snap image.",
             microscope_controller,
             parent,
@@ -140,9 +142,9 @@ class SurfacePage(ImageSnapPage):
 
 
 class EDFPage(ImageSnapPage):
-    def __init__(self, microscope_controller: "CMMCorePlus", parent=None):
+    def __init__(self, type: str, microscope_controller: "CMMCorePlus", parent=None):
         super().__init__(
-            "EDF image capture",
+            f"{type.capitalize()} light EDF image capture",
             "Press button to create EDF image.",
             microscope_controller,
             parent,
@@ -166,8 +168,9 @@ class SummaryPage(QWizardPage):
         self.setLayout(layout)
 
     def initializePage(self):
-        wizard: ObjectWizard = self.wizard()
-
+        _tmp = self.wizard()
+        if isinstance(_tmp, ObjectWizard):  # always true. Just for linter
+            wizard: ObjectWizard = _tmp
         try:
             wizard.build_object()
         except GrainAttributeAssignmentError as e:
@@ -177,12 +180,17 @@ class SummaryPage(QWizardPage):
 
             if obj:
                 self.info_label.setText(
-                    f"<b>Grain {obj.number} will be created with next properties:</b><br><br>"
-                    f"Reflected surface image: <br>"
+                    f"<b>Grain {self.field(FieldName.GRAIN_ID)} will be created with next properties:</b><br><br>"
+                    f"Transmitted light image <br>"
+                    f"Reflected light image <br>"
+                    f"{"Reflected light EDF image <br>" if self.field(FieldName.NEED_REFL_EDF) else ""}"
+                    f"{"Z-stack of transmittted light images <br>" if self.field(FieldName.NEED_TRANSM_STACK) else ""}"
+                    f"{"Transmitted light EDF image <br>" if self.field(FieldName.NEED_TRANSM_EDF) else ""}"
                 )
 
 
 class ObjectWizard(QWizard):
+    objectCreated = pyqtSignal(object)
     def __init__(
         self, default_id: int, microscope_controller: "CMMCorePlus", parent=None
     ):
@@ -194,9 +202,9 @@ class ObjectWizard(QWizard):
 
         self.intro_page = IntroPage(default_id)
         self.refl_surf_page = SurfacePage("reflected", microscope_controller)
-        self.refl_edf_page = EDFPage(microscope_controller)
+        self.refl_edf_page = EDFPage("reflected", microscope_controller)
         self.transm_surf_page = SurfacePage("transmitted", microscope_controller)
-        self.transm_edf_page = EDFPage(microscope_controller)
+        self.transm_edf_page = EDFPage("transmitted", microscope_controller)
         self.summary_page = SummaryPage()
 
         self.setPage(Page.INTRO, self.intro_page)
@@ -241,7 +249,34 @@ class ObjectWizard(QWizard):
         grain_id = int(self.field(FieldName.GRAIN_ID))
         refl_surf = self.refl_surf_page.image_array
         transm_surf = self.transm_surf_page.image_array
+        try:
+            refl_edf = self.refl_edf_page.image_array
+        except AttributeError:
+            refl_edf = None
+        try:
+            transm_edf = self.transm_edf_page.image_array
+        except AttributeError:
+            transm_edf = None
 
         self.created_object = Grain(
-            number=grain_id, refl_surface=refl_surf, transm_surface=transm_surf
+            number=grain_id, refl_surface=refl_surf, transm_surface=transm_surf,
+            refl_edf=refl_edf, transm_edf=transm_edf
         )
+
+    def accept(self):
+        if self.created_object is not None:
+            self.objectCreated.emit(self.created_object)
+        super().accept()
+    
+    def reject(self) -> None:
+        reply = QMessageBox.warning(
+            self,
+            "Cancel grain creation?",
+            ("Grain creation will be stopped, snapped images are not saved. <br>"
+             "Press Close to stop grain creation process and close wizard."),
+            QMessageBox.StandardButton.Abort | QMessageBox.StandardButton.Close
+        )
+        
+        if reply == QMessageBox.StandardButton.Close:
+            self.created_object = None
+            super().reject()

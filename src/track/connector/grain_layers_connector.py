@@ -1,5 +1,5 @@
-from ..data_model.grain_cls import Grain
-from ..data_model.data_models import ROI, ROIType, ROIShapeTypes
+from src.track.data_model.grain_cls import Grain
+from src.track.data_model.data_models import ROI, ROIType, ROIShapeTypes
 from dataclasses import dataclass, field
 from enum import StrEnum
 import numpy.typing as npt
@@ -40,6 +40,7 @@ def convert_shapes_to_ROI(
     for shape, sh_type, r_type in zip(shape_vertices, shape_types, roi_types):
         if sh_type in ROIShapeTypes:
             roi_list.append(ROI(vertices=shape, shape_type=sh_type, roi_type=r_type))
+    print(roi_list)
     return roi_list
 
 
