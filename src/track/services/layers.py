@@ -12,11 +12,12 @@ class NapariLayersService:
     def __init__(self, viewer: "napari.Viewer") -> None:
         self._viewer = viewer
 
-    def calc_layer_translation(self, layer: "napari.layers.Image") -> np.ndarray:
+    @staticmethod
+    def calc_layer_translation(layer: "napari.layers.Image") -> np.ndarray:
         """Calculates new translation values for some layer based on given layer shape"""
         if layer is not None:
             current_translation = np.array(layer.translate)
-            # check whether 2d and not rgb
+            # check whether 2d and rgb
             if layer.ndim == 2 and layer.rgb:
                 current_translation[-1] = (
                     layer.data.shape[  # in napari axes order is inverted
@@ -29,8 +30,8 @@ class NapariLayersService:
                 raise ValueError("Currently only 2D images supported")
             return current_translation * layer.scale
 
+    @staticmethod
     def align_layers(
-        self,
         left_layer: "napari.layers.Layer",
         right_layer: "napari.layers.Layer",
         other_layers: list["napari.layers.Layer | None"],
@@ -55,3 +56,21 @@ class NapariLayersService:
         layer.affine = output_transforms.affine_matrix
         layer.scale = output_transforms.scale
         return layer
+
+    @staticmethod
+    def align_ghosting_layer(
+        ghosting_layer: "napari.layers.Shapes | napari.layers.Points",
+        interactive_layer: "napari.layers.Shapes | napari.layers.Points",
+        reference_layer: "napari.layers.Image",
+    ) -> None:
+
+        if not isinstance(ghosting_layer, type(interactive_layer)):
+            err = (
+                "Ghosting and interactive layers must have same types."
+                f"Got instead: interactive {type(interactive_layer)}, ghosting {type(ghosting_layer)}."
+            )
+            raise ValueError(err)
+
+        translation = -NapariLayersService.calc_layer_translation(reference_layer)
+        source_affine = interactive_layer.affine
+        ghosting_layer.affine = Affine(translate=translation).compose(source_affine)

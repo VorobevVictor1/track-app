@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QCheckBox,
     QPushButton,
-    QMessageBox
+    QMessageBox,
 )
 
 from src.track.data_model.grain_cls import Grain, GrainAttributeAssignmentError
@@ -59,7 +59,7 @@ class IntroPage(QWizardPage):
         self.chb_transm_stack = QCheckBox("Add z-stack of transmittted light images")
         self.chb_transm_edf = QCheckBox("Add transmitted light EDF image")
 
-        self.chb_transm_stack.hide() #NOTE: This function is not implemented yet
+        self.chb_transm_stack.hide()  # NOTE: This function is not implemented yet
         layout.addWidget(self.chb_refl_edf)
         layout.addWidget(self.chb_transm_stack)
         layout.addWidget(self.chb_transm_edf)
@@ -183,14 +183,15 @@ class SummaryPage(QWizardPage):
                     f"<b>Grain {self.field(FieldName.GRAIN_ID)} will be created with next properties:</b><br><br>"
                     f"Transmitted light image <br>"
                     f"Reflected light image <br>"
-                    f"{"Reflected light EDF image <br>" if self.field(FieldName.NEED_REFL_EDF) else ""}"
-                    f"{"Z-stack of transmittted light images <br>" if self.field(FieldName.NEED_TRANSM_STACK) else ""}"
-                    f"{"Transmitted light EDF image <br>" if self.field(FieldName.NEED_TRANSM_EDF) else ""}"
+                    f"{'Reflected light EDF image <br>' if self.field(FieldName.NEED_REFL_EDF) else ''}"
+                    f"{'Z-stack of transmittted light images <br>' if self.field(FieldName.NEED_TRANSM_STACK) else ''}"
+                    f"{'Transmitted light EDF image <br>' if self.field(FieldName.NEED_TRANSM_EDF) else ''}"
                 )
 
 
 class ObjectWizard(QWizard):
     objectCreated = pyqtSignal(object)
+
     def __init__(
         self, default_id: int, microscope_controller: "CMMCorePlus", parent=None
     ):
@@ -259,24 +260,29 @@ class ObjectWizard(QWizard):
             transm_edf = None
 
         self.created_object = Grain(
-            number=grain_id, refl_surface=refl_surf, transm_surface=transm_surf,
-            refl_edf=refl_edf, transm_edf=transm_edf
+            number=grain_id,
+            refl_surface=refl_surf,
+            transm_surface=transm_surf,
+            refl_edf=refl_edf,
+            transm_edf=transm_edf,
         )
 
     def accept(self):
         if self.created_object is not None:
             self.objectCreated.emit(self.created_object)
         super().accept()
-    
+
     def reject(self) -> None:
         reply = QMessageBox.warning(
             self,
             "Cancel grain creation?",
-            ("Grain creation will be stopped, snapped images are not saved. <br>"
-             "Press Close to stop grain creation process and close wizard."),
-            QMessageBox.StandardButton.Abort | QMessageBox.StandardButton.Close
+            (
+                "Grain creation will be stopped, snapped images are not saved. <br>"
+                "Press Close to stop grain creation process and close wizard."
+            ),
+            QMessageBox.StandardButton.Abort | QMessageBox.StandardButton.Close,
         )
-        
+
         if reply == QMessageBox.StandardButton.Close:
             self.created_object = None
             super().reject()

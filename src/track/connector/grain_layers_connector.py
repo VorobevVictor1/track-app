@@ -1,10 +1,12 @@
 from src.track.data_model.grain_cls import Grain
 from src.track.data_model.data_models import ROI, ROIType, ROIShapeTypes
+from src.track.services.layers import NapariLayersService
 from dataclasses import dataclass, field
 from enum import StrEnum
 import numpy.typing as npt
 import numpy as np
 from typing import TYPE_CHECKING
+from functools import partial
 
 if TYPE_CHECKING:
     from napari import Viewer
@@ -34,13 +36,12 @@ def convert_shapes_to_ROI(
     shape_vertices: list[npt.NDArray[np.float32]],
     shape_types: list[str],
     roi_types: list[ROIType],
-):
+) -> list[ROI]:
     roi_list = []
 
     for shape, sh_type, r_type in zip(shape_vertices, shape_types, roi_types):
         if sh_type in ROIShapeTypes:
             roi_list.append(ROI(vertices=shape, shape_type=sh_type, roi_type=r_type))
-    print(roi_list)
     return roi_list
 
 
@@ -50,7 +51,7 @@ class NapariGrainConnector:
         self._bindings_dict: dict[int, GrainBinding] = {}
         self.active_grain_binding: GrainBinding | None = None
 
-    def create_grain_binding(self, grain: Grain, scale: float, units: str):
+    def create_grain_binding(self, grain: Grain, scale: float, units: str) -> None:
         if grain.number in self._bindings_dict:
             raise ValueError(f"Grain {grain.number} already exists.")
         binding = GrainBinding(grain)
@@ -58,6 +59,8 @@ class NapariGrainConnector:
         binding = self._add_images(binding, scale, units)
         binding = self._add_points(binding, scale, units)
         binding = self._add_shapes(binding, scale, units)
+
+        self._align_ghosting_layers(binding)
 
         self._bindings_dict[grain.number] = binding
 
@@ -138,11 +141,39 @@ class NapariGrainConnector:
         )
         return binding
 
-    def get_grain_binding(self, number: int):
+    def _align_ghosting_layers(self, binding: GrainBinding) -> None:
+        shapes_gh = binding.layers_dict[LayerRole.ROI_SHAPES_GHOSTING]
+        shapes_intr = binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE]
+        points_gh = binding.layers_dict[LayerRole.TRACK_POINTS_GHOSTING]
+        points_intr = binding.layers_dict[LayerRole.TRACK_POINTS_INTERACTIVE]
+        ref = binding.layers_dict[LayerRole.REFL_SURFACE_IMAGE]  # one of surface images
+
+        align_shapes = partial(
+            NapariLayersService.align_ghosting_layer, shapes_gh, shapes_intr, ref
+        )
+        align_points = partial(
+            NapariLayersService.align_ghosting_layer, points_gh, points_intr, ref
+        )
+
+        align_shapes()
+        align_points()
+        # mayde should rewrite this to trigger only on mouse release
+        shapes_intr.events.affine.connect(align_shapes)
+        points_intr.events.affine.connect(align_points)
+
+    def get_grain_binding(self, number: int) -> GrainBinding | None:
         if number in self._bindings_dict:
             return self._bindings_dict[number]
         else:
             return None
 
-    def set_active_grain(self, number: int):
+    def set_active_grain(self, number: int) -> None:
+        # off prev layers
+        if self.active_grain_binding is not None:
+            for layer in self.active_grain_binding.layers_dict.values():
+                layer.visible = False
+        # on new layers
         self.active_grain_binding = self.get_grain_binding(number)
+        if self.active_grain_binding is not None:
+            for layer in self.active_grain_binding.layers_dict.values():
+                layer.visible = True

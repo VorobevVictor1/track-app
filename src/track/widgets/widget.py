@@ -52,16 +52,6 @@ OBJECTIVE_PX_PER_UM = {
 }
 
 
-def gen_grain_number(layer_name: str) -> str:
-    # finds numbers in str
-    match = re.search(r"\d+", layer_name)
-    if match:
-        grain_number = match.group(0)
-    else:
-        grain_number = "0"
-    return grain_number
-
-
 class MainWidget(Container):
     def __init__(self, viewer: "napari.Viewer", mmc_core: CMMCorePlus):
         super().__init__()
@@ -216,16 +206,18 @@ class MainWidget(Container):
             microscope_controller=self._mmc,
         )
         self.wizard.show()
+
         self.wizard.objectCreated.connect(self._on_created_grain)
         self.wizard.rejected.connect(self._on_grain_creation_reject)
 
     def _on_created_grain(self, grain: "Grain"):
-        self.grains_connector.create_grain_binding(
-            grain, 1 / OBJECTIVE_PX_PER_UM[Objective.X100], "micrometer"
-        )
+        scale = 1 / OBJECTIVE_PX_PER_UM[Objective(self._magnification_combo.value)]
+        self.grains_connector.create_grain_binding(grain, scale, "micrometer")
+
         self._grains.reset_choices()
-        self._grains.value = self.grain_num
-        self.grain_num += 1
+        self._grains.value = grain.number
+        self.grain_num = grain.number + 1
+
         self.wizard = None
         self._align_layers()
 
@@ -233,10 +225,9 @@ class MainWidget(Container):
         self.wizard = None
 
     def _get_grain(self):
-        binding = self.grains_connector.active_grain_binding
-        print(binding)
-        print(binding.grain.roi_list)
+        return self.grains_connector.active_grain_binding
 
+    # Start of auto_counting fucntions -------------------------------------
     def _start_segmentation(self):
         """Starts segmentation worker process"""
         if self._worker is not None and self._worker.is_running:
@@ -269,20 +260,12 @@ class MainWidget(Container):
         # prepare images
         if self.grains_connector.active_grain_binding is not None:
             curr_bind = self.grains_connector.active_grain_binding
+            curr_grain = curr_bind.grain
         refl_layer = curr_bind.layers_dict[LayerRole.REFL_SURFACE_IMAGE]
         tr_layer = curr_bind.layers_dict[LayerRole.TRANSM_SURFACE_IMAGE]
 
-        if tr_layer is None or refl_layer is None:
-            raise ValueError("Select both transmitted and reflected image")
-
-        refl_img = refl_layer.data
-        tr_img = tr_layer.data
-
-        if refl_layer.ndim > 2 or tr_layer.ndim > 2:
-            raise ValueError("Only 2D images currently supported")
-
-        if refl_img.shape != tr_img.shape:
-            raise ValueError("Images must have the same shape")
+        refl_img = curr_grain.refl_surface_image
+        tr_img = curr_grain.transm_surface_image
 
         if not self._swap_chb.value:
             right_layer = tr_layer
@@ -306,7 +289,7 @@ class MainWidget(Container):
             scale=right_layer.scale,
             translate=right_layer.translate,
         )
-        grain_number = gen_grain_number(refl_layer.name)
+        grain_number = curr_grain.number
 
         image_data = SegmentationImageData(
             reflected_img=refl_img,
@@ -359,6 +342,7 @@ class MainWidget(Container):
 
         self._current_calc_request = None
 
+    # End of auto counting functions ----------------------------------------
     def _align_layers(self):
         if self.grains_connector.active_grain_binding is not None:
             curr_bind = self.grains_connector.active_grain_binding
@@ -366,7 +350,7 @@ class MainWidget(Container):
         tr_image_layer = curr_bind.layers_dict[LayerRole.TRANSM_SURFACE_IMAGE]
 
         if refl_image_layer is None or tr_image_layer is None:
-            show_warning("There is nothing to allign")
+            show_warning("Something went wrong. There is nothing to allign")
             return
 
         # if not checked then base mode: trans on the right, refl on the left
@@ -397,6 +381,8 @@ class MainWidget(Container):
             other_layers=other_layers,
             translation=translation,
         )
+
+        self._viewer.fit_to_view(margin=0.01)
 
     def _calc_manual(self):
         # get layers
@@ -461,6 +447,7 @@ class MainWidget(Container):
         self._tracks_num_output.value = calc_result.num_of_tracks
         self._area_output.value = calc_result.area_um
 
+    # Data I\O
     def _save_grain_data(self):
         self._save_current_buton.enabled = False
         try:
@@ -530,6 +517,7 @@ class MainWidget(Container):
                 except Exception as e:
                     show_warning(f"Error: {e}")
 
+    # Working with image stacks
     def _stack_imgs(self):
         imgs_list = self._viewer.layers["stack"].data
         stack = self._focus_stacking_service.focus_stack(imgs_list)
