@@ -5,11 +5,10 @@ if TYPE_CHECKING:
     from src.track.data_model.grain_cls import Grain
 
 from pathlib import Path
-import re
 from pymmcore_plus import CMMCorePlus
 from useq import MDASequence, ZAboveBelow, Position
 
-from magicgui.widgets import Container, create_widget, ComboBox
+from magicgui.widgets import Container, create_widget, ComboBox, PushButton, CheckBox
 from napari.qt.threading import create_worker
 from napari.utils.notifications import show_warning
 
@@ -30,7 +29,11 @@ from src.track.services.segmentation import (
 )  # TODO: add segmentation mode selection
 from src.track.services.calculations import CalculationService
 from src.track.services.layers import NapariLayersService
-from src.track.services.roi_processing import shapes_to_mask_and_area, points_to_mask
+from src.track.services.roi_processing import (
+    shapes_to_mask_and_area,
+    points_to_mask,
+    gen_circle_coords,
+)
 from src.track.services import app_configuration as app_conf
 from src.track.services.data_io import (
     uppend_result_table,
@@ -95,10 +98,13 @@ class MainWidget(Container):
         self._build_ui()
 
         # connect your own callbacks
-        self._create_grain_button.clicked.connect(self._create_grain)
-        self._get_grain_button.clicked.connect(self._get_grain)
-        self._run_button.clicked.connect(self._start_segmentation)
-        self._align_button.clicked.connect(self._align_layers)
+        @self._viewer.bind_key("Control-1", overwrite=True)
+        def _create_grain_key_bind(viewer):
+            self._create_grain()
+
+        self._create_grain_button.clicked.connect(_create_grain_key_bind)
+        # self._run_button.clicked.connect(self._start_segmentation)
+        # self._align_button.clicked.connect(self._align_layers)
         self._swap_chb.changed.connect(self._align_layers)
         self._manual_calc_button.clicked.connect(self._calc_manual)
         self._save_current_buton.clicked.connect(self._save_grain_data)
@@ -106,23 +112,37 @@ class MainWidget(Container):
         self._focus_stack.clicked.connect(self._stack_imgs)
         self._z_stack.clicked.connect(self._capture_z_stack)
         self._grains.changed.connect(self.grains_connector.set_active_grain)
+
+        @self._viewer.bind_key("Control-2", overwrite=True)
+        def _edit_roi(viewer):
+            self._activate_layer(LayerRole.ROI_SHAPES_INTERACTIVE)
+
+        self._btn_edit_roi.clicked.connect(_edit_roi)
+
+        @self._viewer.bind_key("Control-3", overwrite=True)
+        def _edit_tracks(viewer):
+            self._activate_layer(LayerRole.TRACK_POINTS_INTERACTIVE)
+
+        self._btn_edit_tracks.clicked.connect(_edit_tracks)
+
         # append into/extend the container with your widgets
         self.extend(
             [
                 self._grains,
-                self._sigma_slider,
-                self._gray_slider,
+                self._btn_edit_roi,
+                self._btn_edit_tracks,
+                # self._sigma_slider,
+                # self._gray_slider,
                 self._density_output,
                 self._tracks_num_output,
                 self._area_output,
                 self._magnification_combo,
                 self._swap_chb,
                 self._create_grain_button,
-                self._get_grain_button,
-                self._align_button,
+                # self._align_button,
                 self._z_stack,
                 self._focus_stack,
-                self._run_button,
+                # self._run_button,
                 self._manual_calc_button,
                 self._save_current_buton,
                 self._load_widg,
@@ -131,17 +151,17 @@ class MainWidget(Container):
 
     def _build_ui(self):
         """Initializes ui elements for widget"""
-        self._sigma_slider = create_widget(
-            label="Sigma",
-            annotation=float,
-            options={
-                "value": 25.0,
-                "min": -50.0,
-            },
-        )
-        self._gray_slider = create_widget(
-            label="Gray level", annotation=int, options={"value": 128}
-        )
+        # self._sigma_slider = create_widget(
+        #     label="Sigma",
+        #     annotation=float,
+        #     options={
+        #         "value": 25.0,
+        #         "min": -50.0,
+        #     },
+        # )
+        # self._gray_slider = create_widget(
+        #     label="Gray level", annotation=int, options={"value": 128}
+        # )
         self._density_output = create_widget(
             label="Tracks density num/um^2",
             annotation=float,
@@ -165,44 +185,39 @@ class MainWidget(Container):
             choices=[objective.value for objective in Objective],
             value=Objective.X100.value,
         )
-        self._create_grain_button = create_widget(
-            label="Create grain", widget_type="PushButton"
-        )
-        self._get_grain_button = create_widget(
-            label="Get grain", widget_type="PushButton"
-        )
-        self._align_button = create_widget(label="Align", widget_type="PushButton")
-        self._run_button = create_widget(
-            label="Auto calculation", widget_type="PushButton"
-        )
-        self._manual_calc_button = create_widget(
-            label="Calculate density", widget_type="PushButton"
-        )
-        self._save_current_buton = create_widget(
-            label="Save grain data", widget_type="PushButton"
-        )
+        self._create_grain_button: PushButton = PushButton(text="Create grain")
+        # self._align_button = create_widget(label="Align", widget_type="PushButton")
+        # self._run_button = create_widget(
+        #     label="Auto calculation", widget_type="PushButton"
+        # )
+        self._manual_calc_button: PushButton = PushButton(text="Calculate density")
+        self._save_current_buton: PushButton = PushButton(text="Save grain data")
         self._load_widg = create_widget(
             label="Load data",
             annotation=Path,
             options={"mode": "rm"},
-            value=app_conf.config_instance.settings.sample_dir,
+            value=self._config_service.settings.sample_dir,
         )
-        self._focus_stack = create_widget(label="Focus stack", widget_type="PushButton")
-        self._z_stack = create_widget(label="z_stack", widget_type="PushButton")
-        self._swap_chb = create_widget(label="Swap refl&trans", widget_type="CheckBox")
+        self._focus_stack: PushButton = PushButton(text="Focus stack")
+        self._z_stack: PushButton = PushButton(text="Z stack")
+        self._swap_chb: CheckBox = CheckBox(
+            text="Swap refl&trans"
+        )  # = create_widget(label="Swap refl&trans", widget_type="CheckBox")
         self._grains = ComboBox(
             label="Current grain",
             choices=self.grains_connector._bindings_dict.keys(),
             value=None,
             nullable=True,
         )
+        self._btn_edit_roi: PushButton = PushButton(text="Edit ROI")
+        self._btn_edit_tracks: PushButton = PushButton(text="Count tracks")
 
-    grain_num = 0
+    next_grain_num = 0
 
     def _create_grain(self):
         self.wizard = ObjectWizard(
             parent=self._viewer.window._qt_viewer,
-            default_id=self.grain_num,
+            default_id=self.next_grain_num,
             microscope_controller=self._mmc,
         )
         self.wizard.show()
@@ -212,11 +227,24 @@ class MainWidget(Container):
 
     def _on_created_grain(self, grain: "Grain"):
         scale = 1 / OBJECTIVE_PX_PER_UM[Objective(self._magnification_combo.value)]
-        self.grains_connector.create_grain_binding(grain, scale, "micrometer")
+        new_binding = self.grains_connector.create_grain_binding(
+            grain, scale, "micrometer"
+        )
+        tr = (
+            grain.refl_surface_image.shape[0] * 0.25,
+            grain.refl_surface_image.shape[1] * 1.25,
+        )
+        new_binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE].add(
+            data=gen_circle_coords(
+                962.0, OBJECTIVE_PX_PER_UM[Objective(self._magnification_combo.value)]
+            )
+            + tr,
+            shape_type="ellipse",
+        )
 
         self._grains.reset_choices()
         self._grains.value = grain.number
-        self.grain_num = grain.number + 1
+        self.next_grain_num = grain.number + 1
 
         self.wizard = None
         self._align_layers()
@@ -224,128 +252,136 @@ class MainWidget(Container):
     def _on_grain_creation_reject(self):
         self.wizard = None
 
-    def _get_grain(self):
-        return self.grains_connector.active_grain_binding
-
-    # Start of auto_counting fucntions -------------------------------------
-    def _start_segmentation(self):
-        """Starts segmentation worker process"""
-        if self._worker is not None and self._worker.is_running:
-            return
-
-        try:
-            segm_request, calc_request = self._build_requests()
-        except ValueError as exc:
-            show_warning(str(exc))
-            return
-
-        self._current_segm_request = segm_request
-        self._current_calc_request = calc_request
-        self._run_button.enabled = False
-
-        worker = create_worker(
-            self._segmentation_service.run, segm_request, _start_thread=False
-        )
-        worker.returned.connect(self._on_segmentation_result)
-        worker.errored.connect(self._on_segmentation_error)
-        worker.finished.connect(self._on_worker_finished)
-
-        self._worker = worker
-        worker.start()
-
-    def _build_requests(
-        self,
-    ) -> tuple[SegmentationRequestClassic | SegmentationRequestNN, CalculationRequest]:
-        """Creates a data snapshot for segmentation worker"""
-        # prepare images
+    def _activate_layer(self, layer_role: LayerRole):
         if self.grains_connector.active_grain_binding is not None:
             curr_bind = self.grains_connector.active_grain_binding
-            curr_grain = curr_bind.grain
-        refl_layer = curr_bind.layers_dict[LayerRole.REFL_SURFACE_IMAGE]
-        tr_layer = curr_bind.layers_dict[LayerRole.TRANSM_SURFACE_IMAGE]
-
-        refl_img = curr_grain.refl_surface_image
-        tr_img = curr_grain.transm_surface_image
-
-        if not self._swap_chb.value:
-            right_layer = tr_layer
-            right_img = tr_img
         else:
-            right_layer = refl_layer
-            right_img = refl_img
+            show_warning("Please select an active grain.")
+            return
+        self._viewer.layers.selection.select_only(curr_bind.layers_dict[layer_role])
 
-        # prepare ROI mask
-        roi_shapes_layer = curr_bind.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE]
-        mask, area = shapes_to_mask_and_area(
-            roi_shapes_layer, right_img.shape[:2], right_layer.world_to_data
-        )
+    # Start of auto_counting fucntions -------------------------------------
+    # def _start_segmentation(self):
+    #     """Starts segmentation worker process"""
+    #     if self._worker is not None and self._worker.is_running:
+    #         return
 
-        # prepare objective scale
-        objective = Objective(self._magnification_combo.value)
-        px_per_um = OBJECTIVE_PX_PER_UM[objective]
+    #     try:
+    #         segm_request, calc_request = self._build_requests()
+    #     except ValueError as exc:
+    #         show_warning(str(exc))
+    #         return
 
-        image_transforms = OutputTranforms2D(
-            affine_matrix=right_layer.affine,
-            scale=right_layer.scale,
-            translate=right_layer.translate,
-        )
-        grain_number = curr_grain.number
+    #     self._current_segm_request = segm_request
+    #     self._current_calc_request = calc_request
+    #     self._run_button.enabled = False
 
-        image_data = SegmentationImageData(
-            reflected_img=refl_img,
-            transmitted_img=tr_img,
-            roi_mask=mask,
-            output_layer_name=f"{grain_number}_segmented",
-            transforms=image_transforms,
-        )
-        segm_request = SegmentationRequestClassic(
-            segmentation_image_data=image_data,
-            sigma=self._sigma_slider.value,
-            gray_level=self._gray_slider.value,
-        )
-        calc_request = CalculationRequest(
-            roi_mask=mask, px_per_um=px_per_um, area_px=area
-        )
-        return segm_request, calc_request
+    #     worker = create_worker(
+    #         self._segmentation_service.run, segm_request, _start_thread=False
+    #     )
+    #     worker.returned.connect(self._on_segmentation_result)
+    #     worker.errored.connect(self._on_segmentation_error)
+    #     worker.finished.connect(self._on_worker_finished)
 
-    def _on_segmentation_error(self, exc):
-        show_warning(f"Segmentation failed: {exc}")
+    #     self._worker = worker
+    #     worker.start()
 
-    def _on_worker_finished(self, status=None):
-        self._worker = None
-        self._current_segm_request = None
-        self._run_button.enabled = True
+    # def _build_requests(
+    #     self,
+    # ) -> tuple[SegmentationRequestClassic | SegmentationRequestNN, CalculationRequest]:
+    #     """Creates a data snapshot for segmentation worker"""
+    #     # prepare images
+    #     if self.grains_connector.active_grain_binding is not None:
+    #         curr_bind = self.grains_connector.active_grain_binding
+    #         curr_grain = curr_bind.grain
+    #     refl_layer = curr_bind.layers_dict[LayerRole.REFL_SURFACE_IMAGE]
+    #     tr_layer = curr_bind.layers_dict[LayerRole.TRANSM_SURFACE_IMAGE]
 
-    def _on_segmentation_result(self, result: SegmentationResult):
-        # add segmentation result to calculation request
-        self._current_calc_request.tracks_map = result.labels
+    #     refl_img = curr_grain.refl_surface_image
+    #     tr_img = curr_grain.transm_surface_image
 
-        segm_request = self._current_segm_request
+    #     if not self._swap_chb.value:
+    #         right_layer = tr_layer
+    #         right_img = tr_img
+    #     else:
+    #         right_layer = refl_layer
+    #         right_img = refl_img
 
-        name = segm_request.segmentation_image_data.output_layer_name
-        output_tranform = segm_request.segmentation_image_data.transforms
-        # Update existing layer (if present) or add new labels layer
-        self._layers_service.upsert_labels(
-            result.labels,
-            name,
-            output_tranform,
-        )
-        self._last_output_layer_name = name
+    #     # prepare ROI mask
+    #     roi_shapes_layer = curr_bind.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE]
+    #     mask, area = shapes_to_mask_and_area(
+    #         roi_shapes_layer, right_img.shape[:2], right_layer.world_to_data
+    #     )
 
-        calc_result = self._calculations_service.process_calc_request(
-            self._current_calc_request
-        )
+    #     # prepare objective scale
+    #     objective = Objective(self._magnification_combo.value)
+    #     px_per_um = OBJECTIVE_PX_PER_UM[objective]
 
-        self._tracks_num_output.value = calc_result.num_of_tracks
-        self._density_output.value = calc_result.tracks_density
-        self._area_output.value = calc_result.area_um
+    #     image_transforms = OutputTranforms2D(
+    #         affine_matrix=right_layer.affine,
+    #         scale=right_layer.scale,
+    #         translate=right_layer.translate,
+    #     )
+    #     grain_number = curr_grain.number
 
-        self._current_calc_request = None
+    #     image_data = SegmentationImageData(
+    #         reflected_img=refl_img,
+    #         transmitted_img=tr_img,
+    #         roi_mask=mask,
+    #         output_layer_name=f"{grain_number}_segmented",
+    #         transforms=image_transforms,
+    #     )
+    #     segm_request = SegmentationRequestClassic(
+    #         segmentation_image_data=image_data,
+    #         sigma=self._sigma_slider.value,
+    #         gray_level=self._gray_slider.value,
+    #     )
+    #     calc_request = CalculationRequest(
+    #         roi_mask=mask, px_per_um=px_per_um, area_px=area
+    #     )
+    #     return segm_request, calc_request
+
+    # def _on_segmentation_error(self, exc):
+    #     show_warning(f"Segmentation failed: {exc}")
+
+    # def _on_worker_finished(self, status=None):
+    #     self._worker = None
+    #     self._current_segm_request = None
+    #     self._run_button.enabled = True
+
+    # def _on_segmentation_result(self, result: SegmentationResult):
+    #     # add segmentation result to calculation request
+    #     self._current_calc_request.tracks_map = result.labels
+
+    #     segm_request = self._current_segm_request
+
+    #     name = segm_request.segmentation_image_data.output_layer_name
+    #     output_tranform = segm_request.segmentation_image_data.transforms
+    #     # Update existing layer (if present) or add new labels layer
+    #     self._layers_service.upsert_labels(
+    #         result.labels,
+    #         name,
+    #         output_tranform,
+    #     )
+    #     self._last_output_layer_name = name
+
+    #     calc_result = self._calculations_service.process_calc_request(
+    #         self._current_calc_request
+    #     )
+
+    #     self._tracks_num_output.value = calc_result.num_of_tracks
+    #     self._density_output.value = calc_result.tracks_density
+    #     self._area_output.value = calc_result.area_um
+
+    #     self._current_calc_request = None
 
     # End of auto counting functions ----------------------------------------
     def _align_layers(self):
         if self.grains_connector.active_grain_binding is not None:
             curr_bind = self.grains_connector.active_grain_binding
+        else:
+            show_warning("Please select an active grain.")
+            return
         refl_image_layer = curr_bind.layers_dict[LayerRole.REFL_SURFACE_IMAGE]
         tr_image_layer = curr_bind.layers_dict[LayerRole.TRANSM_SURFACE_IMAGE]
 

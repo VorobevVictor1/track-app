@@ -1,12 +1,14 @@
 from src.track.data_model.grain_cls import Grain
 from src.track.data_model.data_models import ROI, ROIType, ROIShapeTypes
 from src.track.services.layers import NapariLayersService
-from dataclasses import dataclass, field
-from enum import StrEnum
 import numpy.typing as npt
 import numpy as np
+from napari.layers import LayerLock
+
 from typing import TYPE_CHECKING
 from functools import partial
+from dataclasses import dataclass, field
+from enum import StrEnum
 
 if TYPE_CHECKING:
     from napari import Viewer
@@ -51,7 +53,9 @@ class NapariGrainConnector:
         self._bindings_dict: dict[int, GrainBinding] = {}
         self.active_grain_binding: GrainBinding | None = None
 
-    def create_grain_binding(self, grain: Grain, scale: float, units: str) -> None:
+    def create_grain_binding(
+        self, grain: Grain, scale: float, units: str
+    ) -> GrainBinding:
         if grain.number in self._bindings_dict:
             raise ValueError(f"Grain {grain.number} already exists.")
         binding = GrainBinding(grain)
@@ -63,6 +67,8 @@ class NapariGrainConnector:
         self._align_ghosting_layers(binding)
 
         self._bindings_dict[grain.number] = binding
+
+        return binding
 
     def _add_images(
         self, binding: GrainBinding, scale: float, units: str
@@ -78,6 +84,7 @@ class NapariGrainConnector:
             # should always be true because we add only 1 image
             if not isinstance(layer, list):
                 layer.editable = False
+                layer.locked = LayerLock.DELETION
                 binding.layers_dict[role] = layer
 
         return binding
@@ -85,6 +92,24 @@ class NapariGrainConnector:
     def _add_points(
         self, binding: GrainBinding, scale: float, units: str
     ) -> GrainBinding:
+        def points_text_update_cb(event):
+            curr_features = event.source.features
+            num_of_points = len(event.source.data)
+            new_features = np.arange(1, num_of_points + 1)
+            curr_features["number"] = new_features
+            event.source.features = curr_features
+            event.source.text.refresh(event.source.features)
+
+        features_p = {"number": []}
+        size = 30 * scale
+        text_p = {
+            "string": "{number}",
+            "size": size,
+            "color": "red",
+            "anchor": "upper_right",
+            "translation": [0, 60],
+            "scaling": True,
+        }
         for role in (
             LayerRole.TRACK_POINTS_INTERACTIVE,
             LayerRole.TRACK_POINTS_GHOSTING,
@@ -94,7 +119,15 @@ class NapariGrainConnector:
                 units=units,
                 name=f"{binding.grain.number} {role}",
                 scale=(scale, scale),
+                size=30,
+                face_color="red",
+                border_color="red",
+                symbol="cross",
+                text=text_p,
+                features=features_p,
             )
+            layer.events.data.connect(points_text_update_cb)
+            layer.locked = LayerLock.DELETION
             binding.layers_dict[role] = layer
             if role == LayerRole.TRACK_POINTS_GHOSTING:
                 layer.editable = False
@@ -119,7 +152,11 @@ class NapariGrainConnector:
                 units=units,
                 name=f"{binding.grain.number} {role}",
                 scale=(scale, scale),
+                edge_color="red",
+                edge_width=5,
+                face_color="#ffffff00",
             )
+            layer.locked = LayerLock.DELETION
             binding.layers_dict[role] = layer
             if role == LayerRole.ROI_SHAPES_GHOSTING:
                 layer.editable = False

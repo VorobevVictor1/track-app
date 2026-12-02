@@ -1,8 +1,9 @@
 import numpy as np
 from src.track.data_model.data_models import ROI, ROIType
 from collections.abc import Callable
+from math import pi, sqrt
 from cv2 import fillPoly, minAreaRect, ellipse, drawMarker, MARKER_SQUARE
-# thet`s where I got square funcs from
+# thet`s where I got area funcs from
 # from napari_builtins._measure_shapes import ellipse_area, polygon_area, rectangle_area
 
 from typing import TYPE_CHECKING
@@ -159,8 +160,8 @@ def shapes_to_mask_and_area(
         return None, 0.0
 
     # TODO: implement several ROIs and excluding ROI
-    if shapes_layer.nshapes > 1:
-        raise ValueError("Currently only one ROI is supported. ")
+    # if shapes_layer.nshapes > 1:
+    #     raise ValueError("Currently only one ROI is supported. ")
 
     roi_list = exctract_rois_data(shapes_layer, target_world_to_data)
     mask = draw_roi_mask(roi_list, mask_shape)
@@ -199,3 +200,24 @@ def points_to_mask(
             thickness=1,  # Mask is a 1 pixel in the position of the point
         )
     return mask
+
+
+def gen_circle_coords(square: float, scale: float) -> np.ndarray:
+    """
+    Generates the coordinates of the vertices of a square
+    circumscribed around a circle of a given area
+
+    Args:
+        square (float): Circle area in um^2
+        scale (float): scale factor in px/um
+
+    Returns:
+        np.ndarray: 2D vertices coordinates
+    """
+    diam_px = 2 * scale * sqrt(square / pi)
+    coords = np.empty((4, 2), dtype=np.float32)
+    coords[0] = [1.0, 1.0]  # up_left
+    coords[1] = [1.0, 1.0 + diam_px]  # up_right
+    coords[2] = [1.0 + diam_px, 1.0 + diam_px]  # down_right
+    coords[3] = [1.0 + diam_px, 1.0]  # down_left
+    return coords
