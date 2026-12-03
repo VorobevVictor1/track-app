@@ -63,15 +63,24 @@ class ROI(NamedTuple):
 class CalculationRequest:
     roi_mask: NDArray[...] | None
     px_per_um: float
-    area_px: float
+    area_px: list[float]
     tracks_map: NDArray[...] = field(default_factory=lambda: empty(0))
 
 
 @dataclass(frozen=True)
 class CalculationResult:
-    num_of_tracks: int
-    area_um: float
-    tracks_density: float
+    num_of_tracks: tuple[int, ...]
+    area_um: tuple[float, ...]
+    tracks_density: tuple[float, ...]
+
+    def __post_init__(self):
+        if not (
+            len(self.num_of_tracks) == len(self.area_um) == len(self.tracks_density)
+        ):
+            raise ValueError(
+                f"Tuples must have equal size: "
+                f"{len(self.num_of_tracks)}, {len(self.area_um)}, {len(self.tracks_density)}"
+            )
 
 
 # TODO: add integration with pymmcore_plus so objective types are not hardcoded

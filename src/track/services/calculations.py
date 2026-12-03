@@ -7,25 +7,34 @@ class CalculationService:
     def process_calc_request(self, request: CalculationRequest) -> CalculationResult:
         num_of_tracks = self.tracks_calc(request.tracks_map, request.roi_mask)
 
-        area = request.area_px / request.px_per_um**2
+        area_tuple = tuple(area / request.px_per_um**2 for area in request.area_px)
 
-        density = self.density_calc(num_of_tracks, area)
-
+        density = self.density_calc(num_of_tracks, area_tuple)
+        area_um_tuple = tuple(round(area, 2) for area in area_tuple)
         return CalculationResult(
-            num_of_tracks=num_of_tracks, area_um=round(area, 2), tracks_density=density
+            num_of_tracks=num_of_tracks, area_um=area_um_tuple, tracks_density=density
         )
 
-    def density_calc(self, num_of_tracks: int, area: float) -> float:
+    def density_calc(
+        self, num_of_tracks_tuple: tuple[int, ...], area_tuple: tuple[float, ...]
+    ) -> tuple[float, ...]:
         """Calculates tracks density"""
-        if area != 0:
-            tracks_density = num_of_tracks / area
-        else:
-            tracks_density = 0
-        return round(tracks_density, 5)
+        if not (len(num_of_tracks_tuple) == len(area_tuple)):
+            raise ValueError(
+                f"Num of track and are tuples must have equal size: "
+                f"{len(num_of_tracks_tuple)}, {len(area_tuple)}"
+            )
+        density_list = []
+        for area, num_of_tracks in zip(area_tuple, num_of_tracks_tuple):
+            if area != 0:
+                density_list.append(round(num_of_tracks / area, 5))
+            else:
+                density_list.append(0)
+        return tuple(density_list)
 
     def tracks_calc(
         self, tracks_labels: np.ndarray, roi_mask: np.ndarray | None
-    ) -> int:
+    ) -> tuple[int, ...]:
         """
         Counts number of tracks in ROI
 
@@ -38,10 +47,14 @@ class CalculationService:
             int: num of tracks (not tracks pixels) in ROI
         """
         if roi_mask is not None:
-            tracks_in_roi = tracks_labels * roi_mask
+            tracks_in_roi = roi_mask & tracks_labels
+            num_of_tracks = tuple(
+                label(slice_mask, background=0, return_num=True, connectivity=2)[1]
+                for slice_mask in tracks_in_roi
+            )
         else:
-            tracks_in_roi = tracks_labels
-        _, num_of_tracks = label(
-            label_image=tracks_in_roi, background=0, return_num=True, connectivity=2
-        )
+            _, count = label(
+                label_image=tracks_labels, background=0, return_num=True, connectivity=2
+            )
+            num_of_tracks = (count,)
         return num_of_tracks

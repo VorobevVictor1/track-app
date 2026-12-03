@@ -205,11 +205,11 @@ class NapariGrainConnector:
             return None
 
     def set_active_grain(self, number: int) -> None:
-        # off prev layers
+        # turn off prev layers
         if self.active_grain_binding is not None:
             for layer in self.active_grain_binding.layers_dict.values():
                 layer.visible = False
-        # on new layers
+        # turn on new layers
         self.active_grain_binding = self.get_grain_binding(number)
         if self.active_grain_binding is not None:
             for layer in self.active_grain_binding.layers_dict.values():

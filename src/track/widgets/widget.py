@@ -448,23 +448,11 @@ class MainWidget(Container):
         else:
             raise ValueError("There is no tracks image.")
         # check whether point in roi
-        roi_mask, area = shapes_to_mask_and_area(roi_layer, shape, target_world_to_data)
+        roi_masks, areas = shapes_to_mask_and_area(
+            roi_layer, shape, target_world_to_data
+        )
 
         points_mask = points_to_mask(track_points_layer, shape, target_world_to_data)
-
-        grain_number = self._grains.value
-        result_layer_name = f"{grain_number}_manual_calc"
-
-        self._layers_service.upsert_labels(
-            points_mask * roi_mask,
-            result_layer_name,
-            OutputTranforms2D(
-                affine_matrix=right_layer.affine,
-                scale=right_layer.scale,
-                translate=right_layer.translate,
-            ),
-        )
-        self._last_output_layer_name = result_layer_name
 
         # prepare objective scale
         objective = Objective(self._magnification_combo.value)
@@ -472,9 +460,9 @@ class MainWidget(Container):
 
         calc_result = self._calculations_service.process_calc_request(
             CalculationRequest(
-                roi_mask=roi_mask,
+                roi_mask=roi_masks,
                 px_per_um=px_per_um,
-                area_px=area,
+                area_px=areas,
                 tracks_map=points_mask,
             )
         )

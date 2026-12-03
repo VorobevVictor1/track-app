@@ -1,4 +1,5 @@
 import numpy as np
+from numpy.typing import NDArray
 from src.track.data_model.data_models import ROI, ROIType
 from collections.abc import Callable
 from math import pi, sqrt
@@ -47,7 +48,7 @@ def _ellipse_area(vertices) -> float:
 
 
 def measure_shape_area(shape_verticies: np.ndarray, shape_type: str) -> float:
-    float_vertices = shape_verticies.astype(dtype=float, casting="same_value")
+    float_vertices = shape_verticies
     """calculates area of shapes"""
     if shape_type == "polygon":
         area = _polygon_area(float_vertices)
@@ -57,68 +58,66 @@ def measure_shape_area(shape_verticies: np.ndarray, shape_type: str) -> float:
         area = _ellipse_area(float_vertices)
     else:
         raise ValueError("Unsupported ROI shape type")
-    return area
+    return float(area)
 
 
-def _polygon_to_mask(verticies: np.ndarray, where_to_draw: np.ndarray) -> np.ndarray:
+def _polygon_to_mask(
+    verticies: np.ndarray, where_to_draw: np.ndarray, color: int
+) -> NDArray[np.uint8]:
     reshaped_vertices = np.rint(verticies.reshape((-1, 1, 2))).astype(
         np.int32, casting="same_value"
     )
-    fillPoly(where_to_draw, [reshaped_vertices], 1)
+    fillPoly(where_to_draw, [reshaped_vertices], color)
     return where_to_draw
 
 
-def _ellipse_to_mask(verticies: np.ndarray, where_to_draw: np.ndarray) -> np.ndarray:
+def _ellipse_to_mask(
+    verticies: np.ndarray, where_to_draw: np.ndarray, color: int
+) -> NDArray[np.uint8]:
     box = minAreaRect(verticies.astype(dtype=np.float32, casting="same_kind"))
-    ellipse(where_to_draw, box, color=1, thickness=-1)
+    ellipse(where_to_draw, box, color=color, thickness=-1)
     return where_to_draw
 
 
 def shape_to_mask(
-    shape_verticies: np.ndarray, shape_type: str, where_to_draw: np.ndarray
-) -> np.ndarray:
+    shape_verticies: np.ndarray, shape_type: str, where_to_draw: np.ndarray, color: int
+) -> NDArray[np.uint8]:
     if shape_type == "polygon" or shape_type == "rectangle":
-        where_to_draw = _polygon_to_mask(shape_verticies, where_to_draw)
+        where_to_draw = _polygon_to_mask(shape_verticies, where_to_draw, color)
     elif shape_type == "ellipse":
-        where_to_draw = _ellipse_to_mask(shape_verticies, where_to_draw)
+        where_to_draw = _ellipse_to_mask(shape_verticies, where_to_draw, color)
     else:
         raise ValueError("Unsupported ROI shape type")
     return where_to_draw
 
 
-def draw_roi_mask(
-    roi_list: list[ROI], mask_shape: np.ndarray | None
-) -> np.ndarray | None:
-    if mask_shape is None:
-        return None
-
-    include_mask = np.zeros(mask_shape, dtype=np.uint8)
-    exclude_mask = np.zeros(mask_shape, dtype=np.uint8)
+def draw_roi_mask(roi_list: list[ROI], mask_shape: np.ndarray) -> NDArray[np.uint8]:
+    include_masks_list: list[NDArray[np.uint8]] = []
+    # Business rule: exclude mask mast be applied to every include mask
+    exclude_mask = np.ones(mask_shape, dtype=np.uint8)
 
     for roi in roi_list:
         if roi.roi_type == ROIType.INCLUDE:
-            include_mask = shape_to_mask(
+            include_masks_list.append(np.zeros(mask_shape, dtype=np.uint8))
+            include_masks_list[-1] = shape_to_mask(
                 shape_verticies=np.flip(roi.vertices, 1),
                 shape_type=roi.shape_type,
-                where_to_draw=include_mask,
+                where_to_draw=include_masks_list[-1],
+                color=1,
             )
         elif roi.roi_type == ROIType.EXCLUDE:
             exclude_mask = shape_to_mask(
                 shape_verticies=np.flip(roi.vertices, 1),
                 shape_type=roi.shape_type,
                 where_to_draw=exclude_mask,
+                color=0,
             )
         else:
             raise ValueError("Unsupported ROI type")
-    """
-    left = include mask value, right = exclude mask value
-    rule:
-    1 and 1 -> 0 (1 - 1 * 1 = 0)
-    1 and 0 -> 1 (1 - 1 * 0 = 1)
-    0 and 1 -> 0 (0 - 0 * 1 = 0)
-    0 and 0 -> 0 (0 - 0 * 0 = 0)
-    """
-    return include_mask - include_mask * exclude_mask
+
+    include_masks_array: NDArray[np.uint8] = np.stack(include_masks_list)
+
+    return include_masks_array & exclude_mask
 
 
 def exctract_rois_data(shapes_layer, target_world_to_data: Callable) -> list[ROI]:
@@ -155,22 +154,21 @@ def shapes_to_mask_and_area(
     shapes_layer: "napari.layers.Shapes",
     mask_shape: np.ndarray,
     target_world_to_data: Callable,
-) -> tuple[np.ndarray | None, float]:
+) -> tuple[NDArray[np.uint8] | None, list[float]]:
     if shapes_layer is None or shapes_layer.nshapes == 0:
-        return None, 0.0
-
-    # TODO: implement several ROIs and excluding ROI
-    # if shapes_layer.nshapes > 1:
-    #     raise ValueError("Currently only one ROI is supported. ")
+        return None, [0.0]
 
     roi_list = exctract_rois_data(shapes_layer, target_world_to_data)
-    mask = draw_roi_mask(roi_list, mask_shape)
+    masks: NDArray[np.uint8] = draw_roi_mask(roi_list, mask_shape)
 
     # we use vertices in target image data coordinates because we use those pixels size
-    # takes first and only values from returned lists
-    area_px = measure_shape_area(roi_list[0].vertices, roi_list[0].shape_type)
+    area_px_list = []
+    # NOTE: assume that we dont have exclude ROI
+    for roi in roi_list:
+        if roi.roi_type == ROIType.INCLUDE:
+            area_px_list.append(measure_shape_area(roi.vertices, roi.shape_type))
 
-    return mask, area_px
+    return masks, area_px_list
 
 
 def points_to_mask(
@@ -189,8 +187,7 @@ def points_to_mask(
     points_rounded = np.rint(points_target_data)
     points_int = points_rounded.astype(dtype=np.int32, casting="same_value")
     # меняем порядок x и y для отрисовки через opencv
-    point_sizes = points_layer.size
-    for point, size in zip(np.flip(points_int, 1), point_sizes):
+    for point in np.flip(points_int, 1):
         drawMarker(
             img=mask,
             position=point,
