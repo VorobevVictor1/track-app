@@ -129,6 +129,7 @@ class MainWidget(Container):
         self.extend(
             [
                 self._grains,
+                self._magnification_combo,
                 self._btn_edit_roi,
                 self._btn_edit_tracks,
                 # self._sigma_slider,
@@ -136,14 +137,13 @@ class MainWidget(Container):
                 self._density_output,
                 self._tracks_num_output,
                 self._area_output,
-                self._magnification_combo,
                 self._swap_chb,
                 self._create_grain_button,
+                self._manual_calc_button,
                 # self._align_button,
                 self._z_stack,
                 self._focus_stack,
                 # self._run_button,
-                self._manual_calc_button,
                 self._save_current_buton,
                 self._load_widg,
             ]
