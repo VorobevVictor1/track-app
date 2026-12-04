@@ -9,23 +9,24 @@ from pymmcore_plus import CMMCorePlus
 from useq import MDASequence, ZAboveBelow, Position
 
 from magicgui.widgets import Container, create_widget, ComboBox, PushButton, CheckBox
-from napari.qt.threading import create_worker
+# from napari.qt.threading import create_worker
 from napari.utils.notifications import show_warning
 
 from src.track.data_model.data_models import (
     Objective,
-    OutputTranforms2D,
-    SegmentationImageData,
+    # OutputTranforms2D,
+    # SegmentationImageData,
     SegmentationRequestClassic,
     SegmentationRequestNN,
-    SegmentationResult,
+    # SegmentationResult,
     CalculationRequest,
     SaveCalcData,
+    ROIType,
 )
 from src.track.connector.grain_layers_connector import NapariGrainConnector, LayerRole
 from src.track.services.segmentation import (
     SegmentationServiceClassic,
-    SegmentationServiceNN,
+    # SegmentationServiceNN,
 )  # TODO: add segmentation mode selection
 from src.track.services.calculations import CalculationService
 from src.track.services.layers import NapariLayersService
@@ -125,12 +126,14 @@ class MainWidget(Container):
 
         self._btn_edit_tracks.clicked.connect(_edit_tracks)
 
+        self._exclude_roi_btn.clicked.connect(self._toggle_roi_type)
         # append into/extend the container with your widgets
         self.extend(
             [
                 self._grains,
                 self._magnification_combo,
                 self._btn_edit_roi,
+                self._exclude_roi_btn,
                 self._btn_edit_tracks,
                 # self._sigma_slider,
                 # self._gray_slider,
@@ -210,9 +213,12 @@ class MainWidget(Container):
             nullable=True,
         )
         self._btn_edit_roi: PushButton = PushButton(text="Edit ROI")
+        self._exclude_roi_btn: PushButton = PushButton(
+            text="Toggle include type"
+        ) 
         self._btn_edit_tracks: PushButton = PushButton(text="Count tracks")
 
-    next_grain_num = 0
+    next_grain_num = 1
 
     def _create_grain(self):
         self.wizard = ObjectWizard(
@@ -260,6 +266,20 @@ class MainWidget(Container):
             return
         self._viewer.layers.selection.select_only(curr_bind.layers_dict[layer_role])
 
+    def _toggle_roi_type(self):
+        if self.grains_connector.active_grain_binding is not None:
+            curr_bind = self.grains_connector.active_grain_binding
+        else:
+            show_warning("Please select an active grain.")
+            return
+        sh_layer = curr_bind.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE]
+        col_idx = sh_layer.features.columns.get_loc("roi_type")
+        for item in sh_layer.selected_data:
+            cur_item = sh_layer.features["roi_type"][item]
+            sh_layer.features.iloc[item, col_idx] = ROIType(-1 * cur_item.value)
+        sh_layer.events.features()
+        sh_layer.refresh_colors()
+        
     # Start of auto_counting fucntions -------------------------------------
     # def _start_segmentation(self):
     #     """Starts segmentation worker process"""
@@ -477,8 +497,6 @@ class MainWidget(Container):
         try:
             if self.grains_connector.active_grain_binding is not None:
                 curr_bind = self.grains_connector.active_grain_binding
-            refl_im_layer = curr_bind.layers_dict[LayerRole.REFL_SURFACE_IMAGE]
-            trans_im_layer = curr_bind.layers_dict[LayerRole.TRANSM_SURFACE_IMAGE]
             ldt_list = [
                 curr_bind.layers_dict[LayerRole.REFL_SURFACE_IMAGE],
                 curr_bind.layers_dict[LayerRole.TRANSM_SURFACE_IMAGE],

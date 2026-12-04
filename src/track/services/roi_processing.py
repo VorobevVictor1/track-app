@@ -4,6 +4,7 @@ from src.track.data_model.data_models import ROI, ROIType
 from collections.abc import Callable
 from math import pi, sqrt
 from cv2 import fillPoly, minAreaRect, ellipse, drawMarker, MARKER_SQUARE
+from src.track.services.area_measurment import compute_include_areas
 # thet`s where I got area funcs from
 # from napari_builtins._measure_shapes import ellipse_area, polygon_area, rectangle_area
 
@@ -13,52 +14,52 @@ if TYPE_CHECKING:
     import napari.layers
 
 
-def _polygon_area(vertices) -> float:
-    coords = np.asarray(vertices)
-    n, _dims = coords.shape
+# def _polygon_area(vertices) -> float:
+#     coords = np.asarray(vertices)
+#     n, _dims = coords.shape
 
-    if n < 3:
-        return 0.0
+#     if n < 3:
+#         return 0.0
 
-    area = 0.0
+#     area = 0.0
 
-    # use a reference vertex to make the polygon out of a "triangle fan"
-    ref = coords[0]
-    for i in range(1, n - 1):
-        u = coords[i] - ref
-        v = coords[i + 1] - ref
-        uu = np.dot(u, u)
-        vv = np.dot(v, v)
-        uv = np.dot(u, v)
-        cross_sq = uu * vv - uv**2
-        triangle_area = 0.5 * np.sqrt(max(cross_sq, 0))
-        area += triangle_area
+#     # use a reference vertex to make the polygon out of a "triangle fan"
+#     ref = coords[0]
+#     for i in range(1, n - 1):
+#         u = coords[i] - ref
+#         v = coords[i + 1] - ref
+#         uu = np.dot(u, u)
+#         vv = np.dot(v, v)
+#         uv = np.dot(u, v)
+#         cross_sq = uu * vv - uv**2
+#         triangle_area = 0.5 * np.sqrt(max(cross_sq, 0))
+#         area += triangle_area
 
-    return area
-
-
-def _rectangle_area(vertices) -> float:
-    return np.linalg.norm(vertices[1] - vertices[0]) * np.linalg.norm(
-        vertices[2] - vertices[1]
-    )
+#     return area
 
 
-def _ellipse_area(vertices) -> float:
-    return _rectangle_area(vertices) * np.pi / 4
+# def _rectangle_area(vertices) -> float:
+#     return np.linalg.norm(vertices[1] - vertices[0]) * np.linalg.norm(
+#         vertices[2] - vertices[1]
+#     )
 
 
-def measure_shape_area(shape_verticies: np.ndarray, shape_type: str) -> float:
-    float_vertices = shape_verticies
-    """calculates area of shapes"""
-    if shape_type == "polygon":
-        area = _polygon_area(float_vertices)
-    elif shape_type == "rectangle":
-        area = _rectangle_area(float_vertices)
-    elif shape_type == "ellipse":
-        area = _ellipse_area(float_vertices)
-    else:
-        raise ValueError("Unsupported ROI shape type")
-    return float(area)
+# def _ellipse_area(vertices) -> float:
+#     return _rectangle_area(vertices) * np.pi / 4
+
+
+# def measure_shape_area(shape_verticies: np.ndarray, shape_type: str) -> float:
+#     float_vertices = shape_verticies
+#     """calculates area of shapes"""
+#     if shape_type == "polygon":
+#         area = _polygon_area(float_vertices)
+#     elif shape_type == "rectangle":
+#         area = _rectangle_area(float_vertices)
+#     elif shape_type == "ellipse":
+#         area = _ellipse_area(float_vertices)
+#     else:
+#         raise ValueError("Unsupported ROI shape type")
+#     return float(area)
 
 
 def _polygon_to_mask(
@@ -132,9 +133,10 @@ def exctract_rois_data(shapes_layer, target_world_to_data: Callable) -> list[ROI
     """
     shapes_list = shapes_layer.data
     shape_types_list = shapes_layer.shape_type
+    roi_type_list = shapes_layer.features["roi_type"]
     roi_list = []
 
-    for shape, type in zip(shapes_list, shape_types_list):
+    for shape, type, roi_type in zip(shapes_list, shape_types_list, roi_type_list):
         vertices_world = np.apply_along_axis(
             shapes_layer.data_to_world, axis=1, arr=shape
         )
@@ -145,6 +147,7 @@ def exctract_rois_data(shapes_layer, target_world_to_data: Callable) -> list[ROI
             ROI(
                 vertices=vertices_target_data,
                 shape_type=type,
+                roi_type=roi_type
             )
         )
     return roi_list
@@ -162,13 +165,7 @@ def shapes_to_mask_and_area(
     masks: NDArray[np.uint8] = draw_roi_mask(roi_list, mask_shape)
 
     # we use vertices in target image data coordinates because we use those pixels size
-    area_px_list = []
-    # NOTE: assume that we dont have exclude ROI
-    for roi in roi_list:
-        if roi.roi_type == ROIType.INCLUDE:
-            area_px_list.append(measure_shape_area(roi.vertices, roi.shape_type))
-
-    return masks, area_px_list
+    return masks, compute_include_areas(roi_list, 1024)
 
 
 def points_to_mask(

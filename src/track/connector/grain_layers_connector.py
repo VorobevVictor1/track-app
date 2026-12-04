@@ -98,7 +98,8 @@ class NapariGrainConnector:
             new_features = np.arange(1, num_of_points + 1)
             curr_features["number"] = new_features
             event.source.features = curr_features
-            event.source.text.refresh(event.source.features)
+            event.source.refresh_text()
+            # event.source.text.refresh(event.source.features)
 
         features_p = {"number": []}
         size = 30 * scale
@@ -152,17 +153,20 @@ class NapariGrainConnector:
                 units=units,
                 name=f"{binding.grain.number} {role}",
                 scale=(scale, scale),
-                edge_color="red",
+                edge_color="roi_type",
+                edge_color_cycle=["#1efd01ff", "red"],
                 edge_width=5,
                 face_color="#ffffff00",
+                features={"roi_type": np.empty(0, dtype=ROIType)},
+                feature_defaults={"roi_type": ROIType.INCLUDE},
             )
             layer.locked = LayerLock.DELETION
             binding.layers_dict[role] = layer
             if role == LayerRole.ROI_SHAPES_GHOSTING:
                 layer.editable = False
 
-        def _on_shapes(event):
-            r_types = [ROIType.INCLUDE] * event.source.nshapes
+        def _on_data(event):
+            r_types = event.source.features["roi_type"]
             binding.grain.roi_list = convert_shapes_to_ROI(
                 event.source.data, event.source.shape_type, r_types
             )
@@ -173,8 +177,16 @@ class NapariGrainConnector:
                 event.source.data, shape_type=event.source.shape_type
             )
 
+        def _on_features(event):
+            binding.layers_dict[LayerRole.ROI_SHAPES_GHOSTING].features = event.source.features
+            binding.layers_dict[LayerRole.ROI_SHAPES_GHOSTING].events.features()
+            binding.layers_dict[LayerRole.ROI_SHAPES_GHOSTING].refresh_colors()
+
         binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE].events.data.connect(
-            _on_shapes
+            _on_data
+        )
+        binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE].events.features.connect(
+            _on_features
         )
         return binding
 

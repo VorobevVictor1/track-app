@@ -2443,6 +2443,7 @@ dependencies = [
     { name = "pre-commit" },
     { name = "pyqt6" },
     { name = "ruff" },
+    { name = "shapely" },
 ]
 
 [package.optional-dependencies]
@@ -2477,6 +2478,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=4.1.0" },
     { name = "ruff", specifier = ">=0.15.12" },
+    { name = "shapely", specifier = ">=2.1.2" },
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6.0.0" },
 ]
 provides-extras = ["dev"]
