@@ -1,5 +1,10 @@
 from src.track.data_model.grain_cls import Grain
-from src.track.data_model.data_models import ROI, ROIType, ROIShapeTypes
+from src.track.data_model.data_models import (
+    ROI,
+    ROIType,
+    ROIShapeTypes,
+    CalculationResult,
+)
 from src.track.services.layers import NapariLayersService
 import numpy.typing as npt
 import numpy as np
@@ -48,6 +53,16 @@ def convert_shapes_to_ROI(
 
 
 class NapariGrainConnector:
+    ROLES_TO_SAVE = set(
+        (
+            LayerRole.REFL_SURFACE_IMAGE,
+            LayerRole.TRANSM_SURFACE_IMAGE,
+            LayerRole.ROI_SHAPES_INTERACTIVE,
+            LayerRole.TRACK_POINTS_INTERACTIVE,
+            LayerRole.TRACK_PITS_LABELS,
+        )
+    )
+
     def __init__(self, viewer: "Viewer") -> None:
         self._viewer = viewer
         self._bindings_dict: dict[int, GrainBinding] = {}
@@ -99,7 +114,6 @@ class NapariGrainConnector:
             curr_features["number"] = new_features
             event.source.features = curr_features
             event.source.refresh_text()
-            # event.source.text.refresh(event.source.features)
 
         features_p = {"number": []}
         size = 30 * scale
@@ -147,23 +161,33 @@ class NapariGrainConnector:
     def _add_shapes(
         self, binding: GrainBinding, scale: float, units: str
     ) -> GrainBinding:
-        for role in (LayerRole.ROI_SHAPES_INTERACTIVE, LayerRole.ROI_SHAPES_GHOSTING):
-            layer = self._viewer.add_shapes(
-                data=getattr(binding.grain, role.split(" ")[0]),
-                units=units,
-                name=f"{binding.grain.number} {role}",
-                scale=(scale, scale),
-                edge_color="roi_type",
-                edge_color_cycle=["#1efd01ff", "red"],
-                edge_width=5,
-                face_color="#ffffff00",
-                features={"roi_type": np.empty(0, dtype=ROIType)},
-                feature_defaults={"roi_type": ROIType.INCLUDE},
-            )
-            layer.locked = LayerLock.DELETION
-            binding.layers_dict[role] = layer
-            if role == LayerRole.ROI_SHAPES_GHOSTING:
-                layer.editable = False
+        layer_int = self._viewer.add_shapes(
+            data=getattr(binding.grain, LayerRole.ROI_SHAPES_INTERACTIVE.split(" ")[0]),
+            units=units,
+            name=f"{binding.grain.number} {LayerRole.ROI_SHAPES_INTERACTIVE}",
+            scale=(scale, scale),
+            edge_color="roi_type",
+            edge_color_cycle=["#1efd01ff", "red"],
+            edge_width=5,
+            face_color="#ffffff00",
+            features={"roi_type": np.empty(0, dtype=ROIType)},
+            feature_defaults={"roi_type": ROIType.INCLUDE},
+        )
+        layer_int.locked = LayerLock.DELETION
+        binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE] = layer_int
+
+        layer_gh = self._viewer.add_shapes(
+            data=getattr(binding.grain, LayerRole.ROI_SHAPES_GHOSTING.split(" ")[0]),
+            units=units,
+            name=f"{binding.grain.number} {LayerRole.ROI_SHAPES_GHOSTING}",
+            scale=(scale, scale),
+            edge_color="#1efd01ff",
+            edge_width=5,
+            face_color="#ffffff00",
+        )
+        layer_gh.locked = LayerLock.DELETION
+        binding.layers_dict[LayerRole.ROI_SHAPES_GHOSTING] = layer_gh
+        layer_gh.editable = False
 
         def _on_data(event):
             r_types = event.source.features["roi_type"]
@@ -174,19 +198,23 @@ class NapariGrainConnector:
                 list(range(binding.layers_dict[LayerRole.ROI_SHAPES_GHOSTING].nshapes))
             )
             binding.layers_dict[LayerRole.ROI_SHAPES_GHOSTING].add(
-                event.source.data, shape_type=event.source.shape_type
+                event.source.data,
+                shape_type=event.source.shape_type,
+                edge_width=event.source.edge_width,
+                edge_color=event.source.edge_color,
+                face_color=event.source.face_color,
             )
 
-        def _on_features(event):
-            binding.layers_dict[LayerRole.ROI_SHAPES_GHOSTING].features = event.source.features
-            binding.layers_dict[LayerRole.ROI_SHAPES_GHOSTING].events.features()
-            binding.layers_dict[LayerRole.ROI_SHAPES_GHOSTING].refresh_colors()
+        def _on_color(event):
+            binding.layers_dict[
+                LayerRole.ROI_SHAPES_GHOSTING
+            ].edge_color = event.source.edge_color
 
         binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE].events.data.connect(
             _on_data
         )
-        binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE].events.features.connect(
-            _on_features
+        binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE].events.edge_color.connect(
+            _on_color
         )
         return binding
 
@@ -226,3 +254,19 @@ class NapariGrainConnector:
         if self.active_grain_binding is not None:
             for layer in self.active_grain_binding.layers_dict.values():
                 layer.visible = True
+
+    def gen_layers_tuple_to_save(
+        self, grain_binding: GrainBinding
+    ) -> tuple["Layer", ...]:
+        layers_dict = grain_binding.layers_dict
+        return tuple(layers_dict[k] for k in layers_dict.keys() & self.ROLES_TO_SAVE)
+
+    @staticmethod
+    def write_calc_result(
+        grain_binding: GrainBinding, calc_result: CalculationResult
+    ) -> Grain:
+        grain = grain_binding.grain
+        areas = calc_result.area_um
+        track_counts = calc_result.num_of_tracks
+        grain.assign_counting_results(areas, track_counts)
+        return grain

@@ -1,6 +1,8 @@
 import numpy as np
 import numpy.typing as npt
 from src.track.data_model.data_models import ROI
+from collections.abc import Sequence
+from typing import Self
 
 
 class GrainAttributeAssignmentError(ValueError, TypeError):
@@ -280,3 +282,69 @@ class Grain:
             )
             err.add_note(str(exc))
             raise err from None
+
+    @property
+    def roi_area(self) -> tuple[float, ...]:
+        return self._roi_area_tuple
+
+    @roi_area.setter
+    def roi_area(self, areas: Sequence[int | float]):
+        for id, value in enumerate(areas):
+            if not isinstance(value, int) and not isinstance(value, float):
+                raise GrainAttributeAssignmentError(
+                    f"ROI area values must be int or float. Instead got {type(value)} on position {id}."
+                )
+        self._roi_area_tuple = tuple(areas)
+        self._track_densities_tuple = None
+
+    @property
+    def track_counts(self) -> tuple[int, ...]:
+        return self._track_counts_tuple
+
+    @track_counts.setter
+    def track_counts(self, track_counts: Sequence[int]):
+        for id, value in enumerate(track_counts):
+            if not isinstance(value, int):
+                raise GrainAttributeAssignmentError(
+                    f"Track counts values must be int. Instead got {type(value)} on position {id}."
+                )
+        self._track_counts_tuple = tuple(track_counts)
+        self._track_densities_tuple = None
+
+    @property
+    def track_densities(self):
+        if hasattr(self, "_track_densities_tuple"):
+            if self._track_densities_tuple is None:
+                try:
+                    self._track_densities_tuple = tuple(
+                        tracks / area
+                        for tracks, area in zip(self.track_counts, self.roi_area)
+                    )
+                except Exception as exc:
+                    err = GrainAttributeAssignmentError(
+                        "Unable to get track densities."
+                    )
+                    err.add_note(str(exc))
+                    raise err
+            return self._track_densities_tuple
+        else:
+            raise ValueError(
+                "Roi areas or track counts never been assigned. Assign them before."
+            )
+
+    def assign_counting_results(
+        self, areas: Sequence[int | float], track_counts: Sequence[int]
+    ) -> Self:
+        if len(areas) != len(track_counts):
+            err = (
+                f"Roi areas and track counts must have the same lenght."
+                f"Got instead: roi areas {len(areas)}, track counts {len(track_counts)}."
+            )
+            raise GrainAttributeAssignmentError(err)
+        else:
+            try:
+                self.roi_area = areas
+                self.track_counts = track_counts
+            except GrainAttributeAssignmentError as err:
+                raise err
+        return self

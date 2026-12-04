@@ -73,7 +73,9 @@ def save_layer_with_shapes(layer: napari.layers.Shapes, source_dir_path: "Path")
     meta_dict = gen_base_meta_dict(layer)
     meta_dict["face_color"] = layer.face_color.tolist()
     meta_dict["edge_color"] = layer.edge_color.tolist()
-    meta_dict["edge_width"] = layer.edge_width
+    meta_dict["edge_width"] = [
+        float(value) for value in layer.edge_width
+    ]  # in napari 0.9.2 actually it is a list of ints. And sometimes even np.int64
     path = source_dir_path / (meta_dict["name"] + ".csv")
     layer.save(str(path))
 
@@ -95,10 +97,12 @@ def save_layer_with_points(layer: napari.layers.Points, source_dir_path: "Path")
         tomli_w.dump(meta_dict, f)
 
 
-def save_source_data(layers_list: list["napari.layers.Layer"], source_dir_path: "Path"):
+def save_source_data(
+    layers_tuple: tuple["napari.layers.Layer", ...], source_dir_path: "Path"
+):
     if not source_dir_path.exists():
         source_dir_path.mkdir()
-    for layer in layers_list:
+    for layer in layers_tuple:
         if isinstance(layer, napari.layers.Image) or isinstance(
             layer, napari.layers.Labels
         ):

@@ -144,11 +144,7 @@ def exctract_rois_data(shapes_layer, target_world_to_data: Callable) -> list[ROI
             target_world_to_data, axis=1, arr=vertices_world
         )
         roi_list.append(
-            ROI(
-                vertices=vertices_target_data,
-                shape_type=type,
-                roi_type=roi_type
-            )
+            ROI(vertices=vertices_target_data, shape_type=type, roi_type=roi_type)
         )
     return roi_list
 

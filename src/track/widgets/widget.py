@@ -9,6 +9,7 @@ from pymmcore_plus import CMMCorePlus
 from useq import MDASequence, ZAboveBelow, Position
 
 from magicgui.widgets import Container, create_widget, ComboBox, PushButton, CheckBox
+
 # from napari.qt.threading import create_worker
 from napari.utils.notifications import show_warning
 
@@ -213,9 +214,7 @@ class MainWidget(Container):
             nullable=True,
         )
         self._btn_edit_roi: PushButton = PushButton(text="Edit ROI")
-        self._exclude_roi_btn: PushButton = PushButton(
-            text="Toggle include type"
-        ) 
+        self._exclude_roi_btn: PushButton = PushButton(text="Toggle include type")
         self._btn_edit_tracks: PushButton = PushButton(text="Count tracks")
 
     next_grain_num = 1
@@ -274,12 +273,13 @@ class MainWidget(Container):
             return
         sh_layer = curr_bind.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE]
         col_idx = sh_layer.features.columns.get_loc("roi_type")
+        cur_features = sh_layer.features.copy()
         for item in sh_layer.selected_data:
-            cur_item = sh_layer.features["roi_type"][item]
-            sh_layer.features.iloc[item, col_idx] = ROIType(-1 * cur_item.value)
-        sh_layer.events.features()
+            cur_item = cur_features["roi_type"][item]
+            cur_features.iloc[item, col_idx] = ROIType(-1 * cur_item.value)
+        sh_layer.features = cur_features
         sh_layer.refresh_colors()
-        
+
     # Start of auto_counting fucntions -------------------------------------
     # def _start_segmentation(self):
     #     """Starts segmentation worker process"""
@@ -425,9 +425,7 @@ class MainWidget(Container):
 
         other_layers = []
         try:  # this layer may be not created yet
-            other_layers.append(
-                self._viewer.layers[self._last_output_layer_name]
-            )  # FIXME
+            other_layers.append(curr_bind.layers_dict[LayerRole.TRACK_PITS_LABELS])
         except:
             pass
 
@@ -486,10 +484,10 @@ class MainWidget(Container):
                 tracks_map=points_mask,
             )
         )
-
-        self._density_output.value = calc_result.tracks_density
-        self._tracks_num_output.value = calc_result.num_of_tracks
-        self._area_output.value = calc_result.area_um
+        assigned_grain = self.grains_connector.write_calc_result(curr_bind, calc_result)
+        self._density_output.value = assigned_grain.track_densities
+        self._tracks_num_output.value = assigned_grain.track_counts
+        self._area_output.value = assigned_grain.roi_area
 
     # Data I\O
     def _save_grain_data(self):
@@ -497,37 +495,53 @@ class MainWidget(Container):
         try:
             if self.grains_connector.active_grain_binding is not None:
                 curr_bind = self.grains_connector.active_grain_binding
-            ldt_list = [
-                curr_bind.layers_dict[LayerRole.REFL_SURFACE_IMAGE],
-                curr_bind.layers_dict[LayerRole.TRANSM_SURFACE_IMAGE],
-                curr_bind.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE],
-                curr_bind.layers_dict[LayerRole.TRACK_POINTS_INTERACTIVE],
-            ]
-            try:
-                ldt_list.append(
-                    self._viewer.layers[self._last_output_layer_name]
-                )  # FIXME
-            except:
-                pass
-
-            grain_number = self._grains.value
+            else:
+                show_warning("Please select an active grain.")
+                return
 
             dir_path = Path(self._config_service.settings.sample_dir).resolve()
-
+            curr_grain = curr_bind.grain
+            grain_number = curr_grain.number
             save_source_data(
-                ldt_list, dir_path / "source_data" / ("GRAIN_" + str(grain_number))
+                self.grains_connector.gen_layers_tuple_to_save(curr_bind),
+                dir_path / "source_data" / ("GRAIN_" + str(grain_number)),
             )
-            data_to_save = SaveCalcData(
-                grain_number,
-                int(self._tracks_num_output.value),
-                float(self._area_output.value),
-                float(self._density_output.value),
-                round(float(self._density_output.value) * 10**8, -3),
-                int(self._tracks_num_output.value),
-                float(self._area_output.value),
-                float(self._density_output.value),
-                round(float(self._density_output.value) * 10**8, -3),
-            )
+            roi_areas = curr_grain.roi_area
+            track_counts = curr_grain.track_counts
+            densities = curr_grain.track_densities
+            if len(roi_areas) > 2:
+                show_warning(
+                    "No more then 2 ROI is supported for auto measurments save."
+                )
+                return
+            elif len(roi_areas) == 0:
+                show_warning("There is no ROI data to save.")
+                return
+            elif len(roi_areas) == 1:
+                data_to_save = SaveCalcData(
+                    str(grain_number),
+                    int(track_counts[0]),
+                    float(roi_areas[0]),
+                    float(densities[0]),
+                    round(float(densities[0]) * 10**8, -3),
+                    int(track_counts[0]),
+                    float(roi_areas[0]),
+                    float(densities[0]),
+                    round(float(densities[0]) * 10**8, -3),
+                )
+            # guess that circle is first in tuples. Must be true for happy path
+            else:
+                data_to_save = SaveCalcData(
+                    str(grain_number),
+                    int(track_counts[0]),
+                    float(roi_areas[0]),
+                    float(densities[0]),
+                    round(float(densities[0]) * 10**8, -3),
+                    int(track_counts[1]),
+                    float(roi_areas[1]),
+                    float(densities[1]),
+                    round(float(densities[1]) * 10**8, -3),
+                )
             uppend_result_table(
                 data_to_save,
                 dir_path / "подсчет.csv",

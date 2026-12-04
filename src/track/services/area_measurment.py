@@ -20,6 +20,7 @@ _EPS = 1e-12
 # Вспомогательные функции
 # ----------------------------------------------------------------------
 
+
 def _pts(vertices) -> np.ndarray:
     """
     Приводит вершины к массиву (N, 2), float64.
@@ -110,6 +111,7 @@ def _roi_type(roi: ROI) -> ROIType:
 # Эллипс
 # ----------------------------------------------------------------------
 
+
 def _ellipse_params(pts: np.ndarray):
     """
     Возвращает параметры эллипса по 4 вершинам описанного прямоугольника.
@@ -161,16 +163,13 @@ def _ellipse_polygon(pts: np.ndarray, ellipse_points: int = 256) -> Polygon:
     n = max(16, int(ellipse_points))
     t = np.linspace(0.0, 2.0 * np.pi, n, endpoint=False)
 
-    local = np.column_stack((
-        a * np.cos(t),
-        b * np.sin(t)
-    ))
+    local = np.column_stack((a * np.cos(t), b * np.sin(t)))
 
     ca, sa = np.cos(angle), np.sin(angle)
     rot = np.array(
         [
             [ca, -sa],
-            [sa,  ca],
+            [sa, ca],
         ],
         dtype=np.float64,
     )
@@ -183,6 +182,7 @@ def _ellipse_polygon(pts: np.ndarray, ellipse_points: int = 256) -> Polygon:
 # ----------------------------------------------------------------------
 # Преобразование ROI -> Shapely geometry
 # ----------------------------------------------------------------------
+
 
 def roi_to_geometry(roi: ROI, ellipse_points: int = 256):
     """
@@ -235,6 +235,7 @@ def _exact_area_if_possible(roi: ROI, geom) -> float:
 # ----------------------------------------------------------------------
 # Основной расчёт
 # ----------------------------------------------------------------------
+
 
 def compute_include_areas(
     rois: Iterable[ROI],
