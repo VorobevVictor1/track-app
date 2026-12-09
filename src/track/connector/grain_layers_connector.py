@@ -62,6 +62,24 @@ class NapariGrainConnector:
             LayerRole.TRACK_PITS_LABELS,
         )
     )
+    ROLES_TO_SCREENSHOT_WITH_TRACKS = set(
+        (
+            LayerRole.REFL_SURFACE_IMAGE,
+            LayerRole.TRANSM_SURFACE_IMAGE,
+            LayerRole.ROI_SHAPES_INTERACTIVE,
+            LayerRole.ROI_SHAPES_GHOSTING,
+            LayerRole.TRACK_POINTS_INTERACTIVE,
+            LayerRole.TRACK_POINTS_GHOSTING,
+        )
+    )
+    ROLES_TO_SCREENSHOT_WITHOUT_TRACKS = set(
+        (
+            LayerRole.REFL_SURFACE_IMAGE,
+            LayerRole.TRANSM_SURFACE_IMAGE,
+            LayerRole.ROI_SHAPES_INTERACTIVE,
+            LayerRole.ROI_SHAPES_GHOSTING,
+        )
+    )
 
     def __init__(self, viewer: "Viewer") -> None:
         self._viewer = viewer
@@ -270,3 +288,36 @@ class NapariGrainConnector:
         track_counts = calc_result.num_of_tracks
         grain.assign_counting_results(areas, track_counts)
         return grain
+
+    def make_screenshot(
+        self, active_layers: tuple["Layer", ...]
+    ) -> npt.NDArray[np.uint8]:
+        for layer in self._viewer.layers:
+            layer.visible = layer in active_layers
+        return self._viewer.export_figure(path=None, scale_factor=0.5)
+
+    def make_screenshots(self) -> dict[str, npt.NDArray[np.uint8]]:
+        initial_vis_states = {}
+        for layer in self._viewer.layers:
+            initial_vis_states[layer] = layer.visible
+        screenshots = {}
+        if self.active_grain_binding is not None:
+            active_l_dict = self.active_grain_binding.layers_dict
+        else:
+            raise ValueError("Active grain is not set.")
+        screenshots["without"] = self.make_screenshot(
+            active_layers=tuple(
+                active_l_dict[k]
+                for k in active_l_dict.keys() & self.ROLES_TO_SCREENSHOT_WITHOUT_TRACKS
+            )
+        )
+        screenshots["with"] = self.make_screenshot(
+            active_layers=tuple(
+                active_l_dict[k]
+                for k in active_l_dict.keys() & self.ROLES_TO_SCREENSHOT_WITH_TRACKS
+            )
+        )
+        for layer in self._viewer.layers:
+            layer.visible = initial_vis_states[layer]
+        initial_vis_states.clear()
+        return screenshots

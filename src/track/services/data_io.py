@@ -2,6 +2,7 @@ from cv2 import COLOR_RGB2BGR, cvtColor, imencode
 from typing import TYPE_CHECKING
 import csv
 import numpy as np
+import numpy.typing as npt
 import tomli_w
 import napari.layers
 from src.track.data_model.data_models import SaveCalcData
@@ -125,5 +126,17 @@ def uppend_result_table(data: SaveCalcData, table_path: "Path"):
             writer.writerow(data)
 
 
-def save_screenshot(screenshot_array, screenshots_dir: "Path"):
-    save_img(cvtColor(screenshot_array, COLOR_RGB2BGR), screenshots_dir, ".jpg")
+def save_screenshots(
+    screenshot_dict: dict[str, npt.NDArray[np.uint8]],
+    screenshots_dir: "Path",
+    grain_number: int,
+    extension: str = ".jpg",
+):
+    screenshot_path = screenshots_dir / (f"{grain_number}_tracks{extension}")
+    save_img(
+        cvtColor(screenshot_dict["with"], COLOR_RGB2BGR), screenshot_path, extension
+    )
+    screenshot_path = screenshots_dir / (f"{grain_number}_no_tracks{extension}")
+    save_img(
+        cvtColor(screenshot_dict["without"], COLOR_RGB2BGR), screenshot_path, extension
+    )

@@ -40,7 +40,7 @@ from src.track.services import app_configuration as app_conf
 from src.track.services.data_io import (
     uppend_result_table,
     save_source_data,
-    save_screenshot,
+    save_screenshots,
 )
 from src.track.services.focus_stacking import FocusStacker
 from src.track.widgets.grain_creation_wizard import ObjectWizard
@@ -546,10 +546,9 @@ class MainWidget(Container):
                 data_to_save,
                 dir_path / "подсчет.csv",
             )
-
-            screenshot = self._viewer.export_figure(path=None, scale_factor=0.5)
-            save_screenshot(
-                screenshot, dir_path / "screenshots" / (str(grain_number) + ".jpg")
+            screenshots = self.grains_connector.make_screenshots()
+            save_screenshots(
+                screenshots, dir_path / "screenshots", grain_number, ".jpg"
             )
         finally:
             self._save_current_buton.enabled = True
