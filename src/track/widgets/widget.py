@@ -124,9 +124,19 @@ class MainWidget(Container):
 
         @self._viewer.bind_key("Control-3", overwrite=True)
         def _edit_tracks(viewer):
-            self._activate_layer(LayerRole.TRACK_POINTS_INTERACTIVE)
+            layer = self._activate_layer(LayerRole.TRACK_POINTS_INTERACTIVE)
+            if layer is not None:
+                layer.mode = "add"
 
         self._btn_edit_tracks.clicked.connect(_edit_tracks)
+
+        @self._viewer.bind_key("Control-4", overwrite=True)
+        def _edit_lengths(viewer):
+            layer = self._activate_layer(LayerRole.LENGTHS_SHAPES)
+            if layer is not None:
+                layer.mode = "add_line"
+
+        self._btn_edit_lengths.clicked.connect(_edit_lengths)
 
         self._exclude_roi_btn.clicked.connect(self._toggle_roi_type)
         # append into/extend the container with your widgets
@@ -137,6 +147,7 @@ class MainWidget(Container):
                 self._btn_edit_roi,
                 self._exclude_roi_btn,
                 self._btn_edit_tracks,
+                self._btn_edit_lengths,
                 # self._sigma_slider,
                 # self._gray_slider,
                 self._density_output,
@@ -217,6 +228,7 @@ class MainWidget(Container):
         self._btn_edit_roi: PushButton = PushButton(text="Edit ROI")
         self._exclude_roi_btn: PushButton = PushButton(text="Toggle include type")
         self._btn_edit_tracks: PushButton = PushButton(text="Count tracks")
+        self._btn_edit_lengths: PushButton = PushButton(text="Measure lengths")
 
     next_grain_num = 1
 
@@ -265,6 +277,7 @@ class MainWidget(Container):
             show_warning("Please select an active grain.")
             return
         self._viewer.layers.selection.select_only(curr_bind.layers_dict[layer_role])
+        return curr_bind.layers_dict[layer_role]
 
     def _toggle_roi_type(self):
         if self.grains_connector.active_grain_binding is not None:

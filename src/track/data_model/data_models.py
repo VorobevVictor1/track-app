@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from numpy import empty, float32
 from numpy.typing import NDArray
-from enum import StrEnum, Enum
+from enum import StrEnum, Enum, auto
 from typing import NamedTuple
 from napari.utils.transforms import Affine
 
@@ -57,6 +57,11 @@ class ROI(NamedTuple):
     vertices: NDArray[float32]
     shape_type: str
     roi_type: ROIType = ROIType.INCLUDE
+
+
+class LengthType(Enum):
+    DPAR = auto()
+    TRACK = auto()
 
 
 @dataclass

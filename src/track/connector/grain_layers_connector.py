@@ -4,6 +4,7 @@ from src.track.data_model.data_models import (
     ROIType,
     ROIShapeTypes,
     CalculationResult,
+    LengthType,
 )
 from src.track.services.layers import NapariLayersService
 import numpy.typing as npt
@@ -31,6 +32,7 @@ class LayerRole(StrEnum):
     TRANSM_STACK_IMAGES = "transm_stack"
     REFL_EDF_IMAGE = "refl_edf"
     TRANSM_EDF_IMAGE = "transm_edf"
+    LENGTHS_SHAPES = "lengths"
 
 
 @dataclass
@@ -96,6 +98,7 @@ class NapariGrainConnector:
         binding = self._add_images(binding, scale, units)
         binding = self._add_points(binding, scale, units)
         binding = self._add_shapes(binding, scale, units)
+        binding = self._add_lengths(binding, scale, units)
 
         self._align_ghosting_layers(binding)
 
@@ -234,6 +237,54 @@ class NapariGrainConnector:
         binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE].events.edge_color.connect(
             _on_color
         )
+        return binding
+
+    def _add_lengths(
+        self, binding: GrainBinding, scale: float, units: str
+    ) -> GrainBinding:
+        def lengths_update_cb(event):
+            layer = event.source
+            if len(layer.data) == 0:
+                return
+
+            lengths = [
+                float(scale * np.linalg.vector_norm(segment[0] - segment[1]))
+                for segment in layer.data
+            ]
+
+            if not np.allclose(layer.features["length"].to_numpy(), lengths):
+                curr_features = layer.features
+                curr_features["length"] = lengths
+                layer.fearutes = curr_features
+                layer.refresh_text()
+
+        features_l = {"length": [], "length_type": np.empty(0, dtype=LengthType)}
+        size = 30 * scale
+        text_l = {
+            "string": "{length:.2f}",
+            "size": size,
+            "color": "red",
+            "anchor": "center",
+            "translation": [-60, 120],
+            "scaling": True,
+        }
+        layer = self._viewer.add_shapes(
+            # data=getattr(binding.grain, LayerRole.LENGTHS_SHAPES.split(" ")[0]),
+            units=units,
+            name=f"{binding.grain.number} {LayerRole.LENGTHS_SHAPES}",
+            scale=(scale, scale),
+            edge_color="length_type",
+            edge_color_cycle=["#1efd01ff"],
+            edge_width=5,
+            face_color="#ffffff00",
+            features=features_l,
+            text=text_l,
+            feature_defaults={"length_type": LengthType.DPAR, "length": 0.0},
+        )
+        layer.events.data.connect(lengths_update_cb)
+        layer.locked = LayerLock.DELETION
+        binding.layers_dict[LayerRole.LENGTHS_SHAPES] = layer
+
         return binding
 
     def _align_ghosting_layers(self, binding: GrainBinding) -> None:
