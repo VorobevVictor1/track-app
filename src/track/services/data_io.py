@@ -130,13 +130,22 @@ def save_screenshots(
     screenshot_dict: dict[str, npt.NDArray[np.uint8]],
     screenshots_dir: "Path",
     grain_number: int,
+    attempt: int,
     extension: str = ".jpg",
 ):
-    screenshot_path = screenshots_dir / (f"{grain_number}_tracks{extension}")
+    screenshot_path = (
+        screenshots_dir / (f"{grain_number}_tracks{extension}")
+        if attempt == 0
+        else screenshots_dir / (f"{grain_number}_{attempt}_tracks{extension}")
+    )
     save_img(
         cvtColor(screenshot_dict["with"], COLOR_RGB2BGR), screenshot_path, extension
     )
-    screenshot_path = screenshots_dir / (f"{grain_number}_no_tracks{extension}")
+    screenshot_path = (
+        screenshots_dir / (f"{grain_number}_no_tracks{extension}")
+        if attempt == 0
+        else screenshots_dir / (f"{grain_number}_{attempt}_no_tracks{extension}")
+    )
     save_img(
         cvtColor(screenshot_dict["without"], COLOR_RGB2BGR), screenshot_path, extension
     )

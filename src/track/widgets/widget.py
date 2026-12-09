@@ -11,7 +11,7 @@ from useq import MDASequence, ZAboveBelow, Position
 from magicgui.widgets import Container, create_widget, ComboBox, PushButton, CheckBox
 
 # from napari.qt.threading import create_worker
-from napari.utils.notifications import show_warning
+from napari.utils.notifications import show_warning, show_info
 
 from src.track.data_model.data_models import (
     Objective,
@@ -44,6 +44,7 @@ from src.track.services.data_io import (
 )
 from src.track.services.focus_stacking import FocusStacker
 from src.track.widgets.grain_creation_wizard import ObjectWizard
+from src.track.widgets.grain_exists_warn import check_grain_exists
 
 
 # TODO: заменить на mmc.getPixelSizeUm в коде где надо. Добавить увеличения и объективы в mm_config
@@ -502,54 +503,62 @@ class MainWidget(Container):
             dir_path = Path(self._config_service.settings.sample_dir).resolve()
             curr_grain = curr_bind.grain
             grain_number = curr_grain.number
-            save_source_data(
-                self.grains_connector.gen_layers_tuple_to_save(curr_bind),
+
+            grain_source_path, attempt = check_grain_exists(
+                grain_number,
                 dir_path / "source_data" / ("GRAIN_" + str(grain_number)),
             )
-            roi_areas = curr_grain.roi_area
-            track_counts = curr_grain.track_counts
-            densities = curr_grain.track_densities
-            if len(roi_areas) > 2:
-                show_warning(
-                    "No more then 2 ROI is supported for auto measurments save."
+            if grain_source_path is not None and attempt is not None:
+                save_source_data(
+                    self.grains_connector.gen_layers_tuple_to_save(curr_bind),
+                    grain_source_path,
                 )
-                return
-            elif len(roi_areas) == 0:
-                show_warning("There is no ROI data to save.")
-                return
-            elif len(roi_areas) == 1:
-                data_to_save = SaveCalcData(
-                    str(grain_number),
-                    int(track_counts[0]),
-                    float(roi_areas[0]),
-                    float(densities[0]),
-                    round(float(densities[0]) * 10**8, -3),
-                    int(track_counts[0]),
-                    float(roi_areas[0]),
-                    float(densities[0]),
-                    round(float(densities[0]) * 10**8, -3),
+                roi_areas = curr_grain.roi_area
+                track_counts = curr_grain.track_counts
+                densities = curr_grain.track_densities
+                if len(roi_areas) > 2:
+                    show_warning(
+                        "No more then 2 ROI is supported for auto measurments save."
+                    )
+                    return
+                elif len(roi_areas) == 0:
+                    show_warning("There is no ROI data to save.")
+                    return
+                elif len(roi_areas) == 1:
+                    data_to_save = SaveCalcData(
+                        str(grain_number),
+                        int(track_counts[0]),
+                        float(roi_areas[0]),
+                        float(densities[0]),
+                        round(float(densities[0]) * 10**8, -3),
+                        int(track_counts[0]),
+                        float(roi_areas[0]),
+                        float(densities[0]),
+                        round(float(densities[0]) * 10**8, -3),
+                    )
+                # guess that circle is first in tuples. Must be true for happy path
+                else:
+                    data_to_save = SaveCalcData(
+                        str(grain_number),
+                        int(track_counts[0]),
+                        float(roi_areas[0]),
+                        float(densities[0]),
+                        round(float(densities[0]) * 10**8, -3),
+                        int(track_counts[1]),
+                        float(roi_areas[1]),
+                        float(densities[1]),
+                        round(float(densities[1]) * 10**8, -3),
+                    )
+                uppend_result_table(
+                    data_to_save,
+                    dir_path / "подсчет.csv",
                 )
-            # guess that circle is first in tuples. Must be true for happy path
+                screenshots = self.grains_connector.make_screenshots()
+                save_screenshots(
+                    screenshots, dir_path / "screenshots", grain_number, attempt, ".jpg"
+                )
             else:
-                data_to_save = SaveCalcData(
-                    str(grain_number),
-                    int(track_counts[0]),
-                    float(roi_areas[0]),
-                    float(densities[0]),
-                    round(float(densities[0]) * 10**8, -3),
-                    int(track_counts[1]),
-                    float(roi_areas[1]),
-                    float(densities[1]),
-                    round(float(densities[1]) * 10**8, -3),
-                )
-            uppend_result_table(
-                data_to_save,
-                dir_path / "подсчет.csv",
-            )
-            screenshots = self.grains_connector.make_screenshots()
-            save_screenshots(
-                screenshots, dir_path / "screenshots", grain_number, ".jpg"
-            )
+                show_info("Grain saving cancelled. Data was not saved.")
         finally:
             self._save_current_buton.enabled = True
 
