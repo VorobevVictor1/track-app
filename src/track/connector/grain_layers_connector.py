@@ -5,6 +5,7 @@ from src.track.data_model.data_models import (
     ROIShapeTypes,
     CalculationResult,
     LengthType,
+    Dpar
 )
 from src.track.services.layers import NapariLayersService
 import numpy.typing as npt
@@ -52,6 +53,14 @@ def convert_shapes_to_ROI(
         if sh_type in ROIShapeTypes:
             roi_list.append(ROI(vertices=shape, shape_type=sh_type, roi_type=r_type))
     return roi_list
+
+def convert_lengths_to_Dpar(
+        verticies: list[npt.NDArray[np.float32]],
+        types: list[LengthType],
+        lengths: list[float]
+) -> list[Dpar]:
+    return [Dpar(vert, length, l_type) for vert, l_type, length in zip(verticies, types, lengths)]
+
 
 
 class NapariGrainConnector:
@@ -183,7 +192,6 @@ class NapariGrainConnector:
         self, binding: GrainBinding, scale: float, units: str
     ) -> GrainBinding:
         layer_int = self._viewer.add_shapes(
-            data=getattr(binding.grain, LayerRole.ROI_SHAPES_INTERACTIVE.split(" ")[0]),
             units=units,
             name=f"{binding.grain.number} {LayerRole.ROI_SHAPES_INTERACTIVE}",
             scale=(scale, scale),
@@ -196,9 +204,8 @@ class NapariGrainConnector:
         )
         layer_int.locked = LayerLock.DELETION
         binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE] = layer_int
-
+        # TODO: add roi to shapes convertation and data assignment
         layer_gh = self._viewer.add_shapes(
-            data=getattr(binding.grain, LayerRole.ROI_SHAPES_GHOSTING.split(" ")[0]),
             units=units,
             name=f"{binding.grain.number} {LayerRole.ROI_SHAPES_GHOSTING}",
             scale=(scale, scale),
@@ -242,7 +249,7 @@ class NapariGrainConnector:
     def _add_lengths(
         self, binding: GrainBinding, scale: float, units: str
     ) -> GrainBinding:
-        def lengths_update_cb(event):
+        def lengths_text_update_cb(event):
             layer = event.source
             if len(layer.data) == 0:
                 return
@@ -269,7 +276,7 @@ class NapariGrainConnector:
             "scaling": True,
         }
         layer = self._viewer.add_shapes(
-            # data=getattr(binding.grain, LayerRole.LENGTHS_SHAPES.split(" ")[0]),
+            data=binding.grain.dpar_tuple,
             units=units,
             name=f"{binding.grain.number} {LayerRole.LENGTHS_SHAPES}",
             scale=(scale, scale),
@@ -281,8 +288,16 @@ class NapariGrainConnector:
             text=text_l,
             feature_defaults={"length_type": LengthType.DPAR, "length": 0.0},
         )
-        layer.events.data.connect(lengths_update_cb)
         layer.locked = LayerLock.DELETION
+        
+        def _on_dpars(event):
+            types = event.source.features["length_type"]
+            lengths = event.source.features["length"]
+            data = event.source.data
+            binding.grain.dpar_tuple = tuple(Dpar(vert, length, l_type) for vert, l_type, length in zip(data, types, lengths))
+        
+        layer.events.data.connect(lengths_text_update_cb)
+        layer.events.data.connect(_on_dpars)
         binding.layers_dict[LayerRole.LENGTHS_SHAPES] = layer
 
         return binding

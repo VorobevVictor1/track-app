@@ -64,6 +64,18 @@ class LengthType(Enum):
     TRACK = auto()
 
 
+class Dpar(NamedTuple):
+    vertices: NDArray[float32]
+    length: float
+    length_type: LengthType = LengthType.DPAR
+
+
+class Track(NamedTuple):
+    vertices: NDArray[float32]
+    length: float
+    c_axis_angle: float
+    length_type: LengthType = LengthType.TRACK
+
 @dataclass
 class CalculationRequest:
     roi_mask: NDArray[...] | None

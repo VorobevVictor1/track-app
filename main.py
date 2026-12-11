@@ -50,5 +50,4 @@ if __name__ == "__main__":
     is_scale_bar_visible = True
     viewer.canvas.overlays.scale_bar.length = SCALE_BAR_LENGTH
     viewer.canvas.overlays.scale_bar.visible = is_scale_bar_visible
-    # viewer.layers.selection.select_only()
     napari.run()

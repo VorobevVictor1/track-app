@@ -1,6 +1,6 @@
 import numpy as np
 import numpy.typing as npt
-from src.track.data_model.data_models import ROI
+from src.track.data_model.data_models import ROI, Dpar
 from collections.abc import Sequence
 from typing import Self
 
@@ -18,6 +18,7 @@ class Grain:
         track_pits_mask: npt.NDArray[np.uint8] | None = None,
         roi_list: list[ROI] | None = None,
         track_points_array: npt.NDArray[np.float64] | None = None,
+        dpar_list: list[Dpar] | None = None,
         transm_stack: npt.NDArray[np.uint8] | npt.NDArray[np.uint16] | None = None,
         refl_edf: npt.NDArray[np.uint8] | npt.NDArray[np.uint16] | None = None,
         transm_edf: npt.NDArray[np.uint8] | npt.NDArray[np.uint16] | None = None,
@@ -42,7 +43,7 @@ class Grain:
             if track_points_array is not None
             else np.zeros((0, 2), dtype=np.float64)
         )
-
+        self.dpar_tuple = dpar_list if dpar_list is not None else []
         # this values may be newer setted
         if transm_stack is not None:
             self.transm_stack = transm_stack
@@ -155,7 +156,7 @@ class Grain:
             raise TypeError(f"Expected ROI object. Got instead {type(roi).__name__}")
 
     @property
-    def roi_list(self):
+    def roi_list(self) -> tuple[ROI, ...]:
         return tuple(self._roi_list)
 
     @roi_list.setter
@@ -348,3 +349,40 @@ class Grain:
             except GrainAttributeAssignmentError as err:
                 raise err
         return self
+
+    @staticmethod
+    def _check_dpar_input(dpar: Dpar):
+        if not isinstance(dpar, Dpar):
+            raise TypeError(f"Expected Dpar object. Got instead {type(dpar).__name__}")
+
+    @property
+    def dpar_tuple(self) -> tuple[Dpar, ...]:
+        return tuple(self._dpar_list)
+
+    @dpar_tuple.setter
+    def dpar_tuple(self, dpars: list[Dpar] | tuple[Dpar, ...]):
+        if not isinstance(dpars, (tuple, list)):
+            raise GrainAttributeAssignmentError(
+                f"Dpar tuple assignmnent failed: must be a list or tuple. Got instead {type(dpars).__name__}"
+            )
+
+        for i, item in enumerate(dpars):
+            try:
+                self._check_dpar_input(item)
+            except TypeError as exc:
+                err = GrainAttributeAssignmentError(
+                    f"Dpar tuple assignmnent failed. Element with index {i} has wrong type."
+                )
+                err.add_note(str(exc))
+                raise err from None
+
+        # save shallow copy of input.
+        # NOTE: Dpar is a named tuple. It has a nd.array with vertices inside
+        self._dpar_list = list(dpars)
+
+    def add_dpar(self, dpar: Dpar):
+        self._check_dpar_input(dpar)
+        self._dpar_list.append(dpar)
+
+    def remove_dpar(self, index: int = -1) -> Dpar:
+        return self._dpar_list.pop(index)
