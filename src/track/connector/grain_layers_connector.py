@@ -5,7 +5,7 @@ from src.track.data_model.data_models import (
     ROIShapeTypes,
     CalculationResult,
     LengthType,
-    Dpar
+    Dpar,
 )
 from src.track.services.layers import NapariLayersService
 import numpy.typing as npt
@@ -54,13 +54,16 @@ def convert_shapes_to_ROI(
             roi_list.append(ROI(vertices=shape, shape_type=sh_type, roi_type=r_type))
     return roi_list
 
-def convert_lengths_to_Dpar(
-        verticies: list[npt.NDArray[np.float32]],
-        types: list[LengthType],
-        lengths: list[float]
-) -> list[Dpar]:
-    return [Dpar(vert, length, l_type) for vert, l_type, length in zip(verticies, types, lengths)]
 
+def convert_lengths_to_Dpar(
+    verticies: list[npt.NDArray[np.float32]],
+    types: list[LengthType],
+    lengths: list[float],
+) -> list[Dpar]:
+    return [
+        Dpar(vert, length, l_type)
+        for vert, l_type, length in zip(verticies, types, lengths)
+    ]
 
 
 class NapariGrainConnector:
@@ -289,13 +292,16 @@ class NapariGrainConnector:
             feature_defaults={"length_type": LengthType.DPAR, "length": 0.0},
         )
         layer.locked = LayerLock.DELETION
-        
+
         def _on_dpars(event):
             types = event.source.features["length_type"]
             lengths = event.source.features["length"]
             data = event.source.data
-            binding.grain.dpar_tuple = tuple(Dpar(vert, length, l_type) for vert, l_type, length in zip(data, types, lengths))
-        
+            binding.grain.dpar_tuple = tuple(
+                Dpar(vert, length, l_type)
+                for vert, l_type, length in zip(data, types, lengths)
+            )
+
         layer.events.data.connect(lengths_text_update_cb)
         layer.events.data.connect(_on_dpars)
         binding.layers_dict[LayerRole.LENGTHS_SHAPES] = layer

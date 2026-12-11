@@ -1,5 +1,14 @@
 from __future__ import annotations
 
+from src.track.data_model.data_models import Objective
+OBJECTIVE_PX_PER_UM = {
+    Objective.X5: 1.46,
+    Objective.X10: 2.91,
+    Objective.X20: 5.88,
+    Objective.X50: 14.53,
+    Objective.X100: 29.55,
+}
+
 import contextlib
 from typing import TYPE_CHECKING
 
@@ -185,16 +194,21 @@ class PatchedCoreViewerLink(QObject):
         try:
             preview_layer = self.viewer.layers["preview"]
             preview_layer.data = data
-        except KeyError:
-            preview_layer = self.viewer.add_image(data, name="preview")
+        except KeyError: # TODO: temporary hard code of units
+            preview_layer = self.viewer.add_image(data, name="preview", units="micrometer")
 
         preview_layer.metadata["mode"] = "preview"
-
+        # return to default
         if (pix_size := self._mmc.getPixelSizeUm()) != 0:
-            preview_layer.scale = (pix_size, pix_size)
+            preview_layer.scale = (1 / OBJECTIVE_PX_PER_UM[Objective.X100],
+                1 / OBJECTIVE_PX_PER_UM[Objective.X100],)
         else:
             # return to default
-            preview_layer.scale = [1.0, 1.0]
+
+            preview_layer.scale = [
+                1 / OBJECTIVE_PX_PER_UM[Objective.X100],
+                1 / OBJECTIVE_PX_PER_UM[Objective.X100],
+            ]  # TODO: temporary hard code
 
         if self._live_timer_id is None:
             self.viewer.reset_view()

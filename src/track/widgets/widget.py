@@ -4,6 +4,7 @@ if TYPE_CHECKING:
     import napari
     from src.track.data_model.grain_cls import Grain
 
+import warnings
 from pathlib import Path
 from pymmcore_plus import CMMCorePlus
 from useq import MDASequence, ZAboveBelow, Position
@@ -529,6 +530,7 @@ class MainWidget(Container):
                 roi_areas = curr_grain.roi_area
                 track_counts = curr_grain.track_counts
                 densities = curr_grain.track_densities
+                dpars = tuple(dpar.length for dpar in curr_grain.dpar_tuple)
                 if len(roi_areas) > 2:
                     show_warning(
                         "No more then 2 ROI is supported for auto measurments save."
@@ -537,34 +539,23 @@ class MainWidget(Container):
                 elif len(roi_areas) == 0:
                     show_warning("There is no ROI data to save.")
                     return
-                elif len(roi_areas) == 1:
-                    data_to_save = SaveCalcData(
-                        str(grain_number),
-                        int(track_counts[0]),
-                        float(roi_areas[0]),
-                        float(densities[0]),
-                        round(float(densities[0]) * 10**8, -3),
-                        int(track_counts[0]),
-                        float(roi_areas[0]),
-                        float(densities[0]),
-                        round(float(densities[0]) * 10**8, -3),
-                    )
                 # guess that circle is first in tuples. Must be true for happy path
                 else:
-                    data_to_save = SaveCalcData(
-                        str(grain_number),
-                        int(track_counts[0]),
-                        float(roi_areas[0]),
-                        float(densities[0]),
-                        round(float(densities[0]) * 10**8, -3),
-                        int(track_counts[1]),
-                        float(roi_areas[1]),
-                        float(densities[1]),
-                        round(float(densities[1]) * 10**8, -3),
-                    )
+                    with warnings.catch_warnings(record=True) as caught_warnings:
+                        data_to_save = SaveCalcData(
+                            grain_number=grain_number,
+                            tracks=track_counts,
+                            areas=roi_areas,
+                            densities=densities,
+                            dpars_lengths=dpars,
+                        )
+                    if caught_warnings:
+                        for w in caught_warnings:
+                            show_warning(str(w.message))
+
                 uppend_result_table(
                     data_to_save,
-                    dir_path / "подсчет.csv",
+                    dir_path / "results.csv",
                 )
                 screenshots = self.grains_connector.make_screenshots()
                 save_screenshots(

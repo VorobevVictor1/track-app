@@ -6,6 +6,7 @@ import numpy.typing as npt
 import tomli_w
 import napari.layers
 from src.track.data_model.data_models import SaveCalcData
+from dataclasses import astuple
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,6 +21,10 @@ HEADER = [
     "Area, um^2",
     "Density, 1/um^2",
     "Density, 1/cm^2",
+    "Dpar, um",
+    "Dpar, um",
+    "Dpar, um",
+    "Mean Dpar, um",
 ]
 
 
@@ -114,16 +119,28 @@ def save_source_data(
             save_layer_with_points(layer, source_dir_path)
 
 
+def format_for_excel(row_tuple: tuple) -> list:
+    formatted = []
+    for val in row_tuple:
+        if isinstance(val, float):
+            # Change dot to comma so excel doesnt think that this is a date
+            formatted.append(str(val).replace(".", ","))
+        else:
+            formatted.append(val)
+    return formatted
+
+
 def uppend_result_table(data: SaveCalcData, table_path: "Path"):
+    data_to_write = format_for_excel(astuple(data))
     if not table_path.is_file():
         with open(table_path, "w", newline="") as f:
             writer = csv.writer(f, delimiter=";")
             writer.writerow(HEADER)
-            writer.writerow(data)
+            writer.writerow(data_to_write)
     else:
         with open(table_path, "a", newline="") as f:
             writer = csv.writer(f, delimiter=";")
-            writer.writerow(data)
+            writer.writerow(data_to_write)
 
 
 def save_screenshots(

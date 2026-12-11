@@ -26,7 +26,7 @@ if __name__ == "__main__":
     # Create a `viewer`
     viewer = napari.Viewer()
 
-    # nmmw = viewer.window.add_plugin_dock_widget("napari-micromanager")
+    nmmw = viewer.window.add_plugin_dock_widget("napari-micromanager")
     mmc = CMMCorePlus.instance()
 
     mmc.loadSystemConfiguration(r"C:\Program Files\Micro-Manager\MMConfig_demo.cfg")
