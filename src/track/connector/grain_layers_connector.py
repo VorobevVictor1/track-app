@@ -265,7 +265,7 @@ class NapariGrainConnector:
             "size": size,
             "color": "red",
             "anchor": "center",
-            "translation": [-60, 120],
+            "translation": [-60, 60],
             "scaling": True,
         }
         layer = self._viewer.add_shapes(

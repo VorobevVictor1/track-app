@@ -317,7 +317,7 @@ class Grain:
             if self._track_densities_tuple is None:
                 try:
                     self._track_densities_tuple = tuple(
-                        tracks / area
+                        round(tracks / area, 5)
                         for tracks, area in zip(self.track_counts, self.roi_area)
                     )
                 except Exception as exc:
