@@ -138,7 +138,14 @@ class SurfacePage(ImageSnapPage):
         )
 
     def create_numpy_image(self) -> NDArray[np.uint8] | NDArray[np.uint16]:
-        return self.microscope.snap()
+        img = None
+        try:
+            img = self.microscope.snap()
+        except RuntimeError:
+            self.microscope.stopSequenceAcquisition()
+            img = self.microscope.snap()
+            self.microscope.startContinuousSequenceAcquisition()
+        return img
 
 
 class EDFPage(ImageSnapPage):

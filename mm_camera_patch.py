@@ -215,9 +215,6 @@ class PatchedCoreViewerLink(QObject):
                 1 / OBJECTIVE_PX_PER_UM[Objective.X100],
             ]  # TODO: temporary hard code
 
-        if self._live_timer_id is None:
-            self.viewer.reset_view()
-
 
 def apply_mm_live_view_patch(need_to_apply: bool):
     if need_to_apply:
