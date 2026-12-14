@@ -197,8 +197,16 @@ class NapariGrainConnector:
                 LayerRole.TRACK_POINTS_GHOSTING
             ].data = event.source.data
 
+        def _on_visible(event):
+            binding.layers_dict[
+                LayerRole.TRACK_POINTS_GHOSTING
+            ].visible = event.source.visible
+
         binding.layers_dict[LayerRole.TRACK_POINTS_INTERACTIVE].events.data.connect(
             _on_points
+        )
+        binding.layers_dict[LayerRole.TRACK_POINTS_INTERACTIVE].events.visible.connect(
+            _on_visible
         )
         return binding
 
@@ -252,11 +260,19 @@ class NapariGrainConnector:
                 LayerRole.ROI_SHAPES_GHOSTING
             ].edge_color = event.source.edge_color
 
+        def _on_visible(event):
+            binding.layers_dict[
+                LayerRole.ROI_SHAPES_GHOSTING
+            ].visible = event.source.visible
+
         binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE].events.data.connect(
             _on_data
         )
         binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE].events.edge_color.connect(
             _on_color
+        )
+        binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE].events.visible.connect(
+            _on_visible
         )
         return binding
 
