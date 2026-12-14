@@ -118,18 +118,10 @@ class Objective(StrEnum):
     X100 = "X100"
 
 
-# @dataclass(frozen=True)
-# class SaveCalcData():
-#     grain_number: int
-#     num_of_tracks_circ: int
-#     area_circ: float
-#     density_circ_um: float
-#     density_circ_cm: float
-#     num_of_tracks_poly: int
-#     area_poly: float
-#     density_poly_um: float
-#     density_poly_cm: float
-#     dpars_lengths: tuple[float, ...]
+class ScreenshotType(StrEnum):
+    W_TRACKS_WT_L = "with"
+    WT_TRACKS_WT_L = "without"
+    W_LENGTHS_WT_T = "lengths"
 
 
 @dataclass(frozen=True)

@@ -5,7 +5,7 @@ import numpy as np
 import numpy.typing as npt
 import tomli_w
 import napari.layers
-from src.track.data_model.data_models import SaveCalcData
+from src.track.data_model.data_models import SaveCalcData, ScreenshotType
 from dataclasses import astuple
 
 if TYPE_CHECKING:
@@ -156,7 +156,9 @@ def save_screenshots(
         else screenshots_dir / (f"{grain_number}_{attempt}_tracks{extension}")
     )
     save_img(
-        cvtColor(screenshot_dict["with"], COLOR_RGB2BGR), screenshot_path, extension
+        cvtColor(screenshot_dict[ScreenshotType.W_TRACKS_WT_L], COLOR_RGB2BGR),
+        screenshot_path,
+        extension,
     )
     screenshot_path = (
         screenshots_dir / (f"{grain_number}_no_tracks{extension}")
@@ -164,5 +166,17 @@ def save_screenshots(
         else screenshots_dir / (f"{grain_number}_{attempt}_no_tracks{extension}")
     )
     save_img(
-        cvtColor(screenshot_dict["without"], COLOR_RGB2BGR), screenshot_path, extension
+        cvtColor(screenshot_dict[ScreenshotType.WT_TRACKS_WT_L], COLOR_RGB2BGR),
+        screenshot_path,
+        extension,
+    )
+    screenshot_path = (
+        screenshots_dir / (f"{grain_number}_lengths{extension}")
+        if attempt == 0
+        else screenshots_dir / (f"{grain_number}_{attempt}_lengths{extension}")
+    )
+    save_img(
+        cvtColor(screenshot_dict[ScreenshotType.W_LENGTHS_WT_T], COLOR_RGB2BGR),
+        screenshot_path,
+        extension,
     )

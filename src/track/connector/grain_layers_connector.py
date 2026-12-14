@@ -6,6 +6,7 @@ from src.track.data_model.data_models import (
     CalculationResult,
     LengthType,
     Dpar,
+    ScreenshotType,
 )
 from src.track.services.layers import NapariLayersService
 import numpy.typing as npt
@@ -74,6 +75,7 @@ class NapariGrainConnector:
             LayerRole.ROI_SHAPES_INTERACTIVE,
             LayerRole.TRACK_POINTS_INTERACTIVE,
             LayerRole.TRACK_PITS_LABELS,
+            LayerRole.LENGTHS_SHAPES,
         )
     )
     ROLES_TO_SCREENSHOT_WITH_TRACKS = set(
@@ -92,6 +94,15 @@ class NapariGrainConnector:
             LayerRole.TRANSM_SURFACE_IMAGE,
             LayerRole.ROI_SHAPES_INTERACTIVE,
             LayerRole.ROI_SHAPES_GHOSTING,
+        )
+    )
+    ROLES_TO_SCREENSHOT_WITH_LENGTHS = set(
+        (
+            LayerRole.REFL_SURFACE_IMAGE,
+            LayerRole.TRANSM_SURFACE_IMAGE,
+            LayerRole.ROI_SHAPES_INTERACTIVE,
+            LayerRole.ROI_SHAPES_GHOSTING,
+            LayerRole.LENGTHS_SHAPES,
         )
     )
 
@@ -377,16 +388,22 @@ class NapariGrainConnector:
             active_l_dict = self.active_grain_binding.layers_dict
         else:
             raise ValueError("Active grain is not set.")
-        screenshots["without"] = self.make_screenshot(
+        screenshots[ScreenshotType.WT_TRACKS_WT_L] = self.make_screenshot(
             active_layers=tuple(
                 active_l_dict[k]
                 for k in active_l_dict.keys() & self.ROLES_TO_SCREENSHOT_WITHOUT_TRACKS
             )
         )
-        screenshots["with"] = self.make_screenshot(
+        screenshots[ScreenshotType.W_TRACKS_WT_L] = self.make_screenshot(
             active_layers=tuple(
                 active_l_dict[k]
                 for k in active_l_dict.keys() & self.ROLES_TO_SCREENSHOT_WITH_TRACKS
+            )
+        )
+        screenshots[ScreenshotType.W_LENGTHS_WT_T] = self.make_screenshot(
+            active_layers=tuple(
+                active_l_dict[k]
+                for k in active_l_dict.keys() & self.ROLES_TO_SCREENSHOT_WITH_LENGTHS
             )
         )
         for layer in self._viewer.layers:
