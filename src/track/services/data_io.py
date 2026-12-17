@@ -119,7 +119,8 @@ def save_source_data(
             save_layer_with_points(layer, source_dir_path)
 
 
-def format_for_excel(row_tuple: tuple) -> list:
+def format_for_excel(row_data: SaveCalcData) -> list:
+    row_tuple = astuple(row_data)
     formatted = []
     for val in row_tuple:
         if isinstance(val, float):
@@ -131,7 +132,7 @@ def format_for_excel(row_tuple: tuple) -> list:
 
 
 def uppend_result_table(data: SaveCalcData, table_path: "Path"):
-    data_to_write = format_for_excel(astuple(data))
+    data_to_write = format_for_excel(data)
     if not table_path.is_file():
         with open(table_path, "w", newline="") as f:
             writer = csv.writer(f, delimiter=";")
@@ -141,6 +142,22 @@ def uppend_result_table(data: SaveCalcData, table_path: "Path"):
         with open(table_path, "a", newline="") as f:
             writer = csv.writer(f, delimiter=";")
             writer.writerow(data_to_write)
+
+
+def read_result_table(table_path: "Path") -> list[list[str]]:
+    table = []
+    if table_path.is_file():
+        with open(table_path, "r", newline="") as f:
+            reader = csv.reader(f, delimiter=";")
+            try:
+                for row in reader:
+                    table.append(row)
+            except csv.Error as e:
+                e.add_note(f"file {table_path}, line {reader.line_num}")
+                raise e
+    else:
+        table.append(HEADER)
+    return table
 
 
 def save_screenshots(

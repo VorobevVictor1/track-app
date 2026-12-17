@@ -141,7 +141,7 @@ class SurfacePage(ImageSnapPage):
         img = None
         try:
             img = self.microscope.snap()
-        except RuntimeError:
+        except RuntimeError:  # live view is on. So we need to fisrt off it.
             self.microscope.stopSequenceAcquisition()
             img = self.microscope.snap()
             self.microscope.startContinuousSequenceAcquisition()

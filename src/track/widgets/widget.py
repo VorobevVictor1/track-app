@@ -42,10 +42,12 @@ from src.track.services.data_io import (
     uppend_result_table,
     save_source_data,
     save_screenshots,
+    read_result_table,
 )
 from src.track.services.focus_stacking import FocusStacker
 from src.track.widgets.grain_creation_wizard import ObjectWizard
 from src.track.widgets.grain_exists_warn import check_grain_exists
+from src.track.widgets.results_table import ResultsTableWindow
 
 
 # TODO: заменить на mmc.getPixelSizeUm в коде где надо. Добавить увеличения и объективы в mm_config
@@ -92,6 +94,17 @@ class MainWidget(Container):
             self._config_service = app_conf.config_instance
         else:
             raise ValueError("Config object is not initialized")
+
+        self._res_tbl_wndw: ResultsTableWindow = ResultsTableWindow()
+        self.next_grain_num: int
+        data = read_result_table(
+            Path(self._config_service.settings.sample_dir).resolve() / "results.csv"
+        )
+        self._res_tbl_wndw.set_data(data[1:], data[0])
+        try:
+            self.next_grain_num = int(data[-1][0]) + 1
+        except ValueError:
+            self.next_grain_num = 1
 
         self._worker = None
         self._current_segm_request: (
@@ -140,6 +153,8 @@ class MainWidget(Container):
         self._btn_edit_lengths.clicked.connect(_edit_lengths)
 
         self._exclude_roi_btn.clicked.connect(self._toggle_roi_type)
+
+        self._btn_open_res_tbl.clicked.connect(self._open_res_tbl_wndw)
         # append into/extend the container with your widgets
         self.extend(
             [
@@ -163,6 +178,7 @@ class MainWidget(Container):
                 # self._run_button,
                 self._save_current_buton,
                 self._load_widg,
+                self._btn_open_res_tbl,
             ]
         )
 
@@ -230,8 +246,7 @@ class MainWidget(Container):
         self._exclude_roi_btn: PushButton = PushButton(text="Toggle include type")
         self._btn_edit_tracks: PushButton = PushButton(text="Count tracks")
         self._btn_edit_lengths: PushButton = PushButton(text="Measure lengths")
-
-    next_grain_num = 1
+        self._btn_open_res_tbl: PushButton = PushButton(text="Results table")
 
     def _create_grain(self):
         self.wizard = ObjectWizard(
@@ -294,6 +309,17 @@ class MainWidget(Container):
             cur_features.iloc[item, col_idx] = ROIType(-1 * cur_item.value)
         sh_layer.features = cur_features
         sh_layer.refresh_colors()
+
+    def _open_res_tbl_wndw(self):
+        if not hasattr(self._res_tbl_wndw, "model") is None:
+            data = read_result_table(
+                Path(self._config_service.settings.sample_dir).resolve() / "results.csv"
+            )
+            self._res_tbl_wndw.set_data(data[1:], data[0])
+
+        self._res_tbl_wndw.show()
+        self._res_tbl_wndw.raise_()
+        self._res_tbl_wndw.activateWindow()
 
     # Start of auto_counting fucntions -------------------------------------
     # def _start_segmentation(self):
@@ -500,6 +526,7 @@ class MainWidget(Container):
             )
         )
         assigned_grain = self.grains_connector.write_calc_result(curr_bind, calc_result)
+
         self._density_output.value = assigned_grain.track_densities
         self._tracks_num_output.value = assigned_grain.track_counts
         self._area_output.value = assigned_grain.roi_area
@@ -552,7 +579,7 @@ class MainWidget(Container):
                     if caught_warnings:
                         for w in caught_warnings:
                             show_warning(str(w.message))
-
+                self._res_tbl_wndw.model.add_row(data_to_save)
                 uppend_result_table(
                     data_to_save,
                     dir_path / "results.csv",
