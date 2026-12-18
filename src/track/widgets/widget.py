@@ -112,73 +112,35 @@ class MainWidget(Container):
         ) = None
         self._current_calc_request: CalculationRequest | None = None
         self._last_output_layer_name: str | None = None
+
         self._build_ui()
 
-        # connect your own callbacks
-        @self._viewer.bind_key("Control-1", overwrite=True)
-        def _create_grain_key_bind(viewer):
-            self._create_grain()
+        self._assign_btns_callbacks()
 
-        self._create_grain_button.clicked.connect(_create_grain_key_bind)
-        # self._run_button.clicked.connect(self._start_segmentation)
-        # self._align_button.clicked.connect(self._align_layers)
-        self._swap_chb.changed.connect(self._align_layers)
-        self._manual_calc_button.clicked.connect(self._calc_manual)
-        self._save_current_buton.clicked.connect(self._save_grain_data)
-        self._load_widg.changed.connect(self._load_files)
-        self._focus_stack.clicked.connect(self._stack_imgs)
-        self._z_stack.clicked.connect(self._capture_z_stack)
-        self._grains.changed.connect(self.grains_connector.set_active_grain)
-
-        @self._viewer.bind_key("Control-2", overwrite=True)
-        def _edit_roi(viewer):
-            self._activate_layer(LayerRole.ROI_SHAPES_INTERACTIVE)
-
-        self._btn_edit_roi.clicked.connect(_edit_roi)
-
-        @self._viewer.bind_key("Control-3", overwrite=True)
-        def _edit_tracks(viewer):
-            layer = self._activate_layer(LayerRole.TRACK_POINTS_INTERACTIVE)
-            if layer is not None:
-                layer.mode = "add"
-
-        self._btn_edit_tracks.clicked.connect(_edit_tracks)
-
-        @self._viewer.bind_key("Control-4", overwrite=True)
-        def _edit_lengths(viewer):
-            layer = self._activate_layer(LayerRole.LENGTHS_SHAPES)
-            if layer is not None:
-                layer.mode = "add_line"
-
-        self._btn_edit_lengths.clicked.connect(_edit_lengths)
-
-        self._exclude_roi_btn.clicked.connect(self._toggle_roi_type)
-
-        self._btn_open_res_tbl.clicked.connect(self._open_res_tbl_wndw)
-        # append into/extend the container with your widgets
+        # append into/extend the container with widgets
+        # shown on screen in this order
         self.extend(
             [
+                self._create_grain_button,
                 self._grains,
                 self._magnification_combo,
                 self._btn_edit_roi,
-                self._exclude_roi_btn,
+                self._btn_exclude_roi,
                 self._btn_edit_tracks,
                 self._btn_edit_lengths,
-                # self._sigma_slider,
-                # self._gray_slider,
+                self._manual_calc_button,
                 self._density_output,
                 self._tracks_num_output,
                 self._area_output,
-                self._swap_chb,
-                self._create_grain_button,
-                self._manual_calc_button,
-                # self._align_button,
+                self._save_current_buton,
+                self._btn_open_res_tbl,
                 self._z_stack,
                 self._focus_stack,
-                # self._run_button,
-                self._save_current_buton,
                 self._load_widg,
-                self._btn_open_res_tbl,
+                self._swap_chb,
+                # self._sigma_slider,
+                # self._gray_slider,
+                # self._run_button,
             ]
         )
 
@@ -213,13 +175,12 @@ class MainWidget(Container):
             is_result=True,
             options={"value": 0},
         )
-        self._magnification_combo = ComboBox(
+        self._magnification_combo: ComboBox = ComboBox(
             label="Objective",
             choices=[objective.value for objective in Objective],
             value=Objective.X100.value,
         )
         self._create_grain_button: PushButton = PushButton(text="Create grain")
-        # self._align_button = create_widget(label="Align", widget_type="PushButton")
         # self._run_button = create_widget(
         #     label="Auto calculation", widget_type="PushButton"
         # )
@@ -233,9 +194,7 @@ class MainWidget(Container):
         )
         self._focus_stack: PushButton = PushButton(text="Focus stack")
         self._z_stack: PushButton = PushButton(text="Z stack")
-        self._swap_chb: CheckBox = CheckBox(
-            text="Swap refl&trans"
-        )  # = create_widget(label="Swap refl&trans", widget_type="CheckBox")
+        self._swap_chb: CheckBox = CheckBox(text="Swap refl&trans")
         self._grains = ComboBox(
             label="Current grain",
             choices=self.grains_connector._bindings_dict.keys(),
@@ -243,10 +202,56 @@ class MainWidget(Container):
             nullable=True,
         )
         self._btn_edit_roi: PushButton = PushButton(text="Edit ROI")
-        self._exclude_roi_btn: PushButton = PushButton(text="Toggle include type")
+        self._btn_exclude_roi: PushButton = PushButton(text="Toggle include type")
         self._btn_edit_tracks: PushButton = PushButton(text="Count tracks")
         self._btn_edit_lengths: PushButton = PushButton(text="Measure lengths")
         self._btn_open_res_tbl: PushButton = PushButton(text="Results table")
+
+    def _assign_btns_callbacks(self):
+        # assign callbacks to keys
+        @self._viewer.bind_key("Control-1", overwrite=False)
+        def _create_grain_key_bind(viewer):
+            self._create_grain()
+
+        @self._viewer.bind_key("Control-2", overwrite=False)
+        def _edit_roi(viewer):
+            self._activate_layer(LayerRole.ROI_SHAPES_INTERACTIVE)
+
+        @self._viewer.bind_key("Control-3", overwrite=False)
+        def _edit_tracks(viewer):
+            layer = self._activate_layer(LayerRole.TRACK_POINTS_INTERACTIVE)
+            if layer is not None:
+                layer.mode = "add"
+
+        @self._viewer.bind_key("Control-4", overwrite=False)
+        def _edit_lengths(viewer):
+            layer = self._activate_layer(LayerRole.LENGTHS_SHAPES)
+            if layer is not None:
+                layer.mode = "add_line"
+
+        @self._viewer.bind_key("Control-5", overwrite=False)
+        def _calc(viewer):
+            self._calc_manual()
+
+        @self._viewer.bind_key("Control-6", overwrite=False)
+        def _save_res(viewer):
+            self._save_grain_data()
+
+        # assign callbacks to buttons
+        self._create_grain_button.clicked.connect(_create_grain_key_bind)
+        # self._run_button.clicked.connect(self._start_segmentation)
+        self._swap_chb.changed.connect(self._align_layers)
+        self._manual_calc_button.clicked.connect(_calc)
+        self._save_current_buton.clicked.connect(_save_res)
+        self._load_widg.changed.connect(self._load_files)
+        self._focus_stack.clicked.connect(self._stack_imgs)
+        self._z_stack.clicked.connect(self._capture_z_stack)
+        self._grains.changed.connect(self.grains_connector.set_active_grain)
+        self._btn_edit_roi.clicked.connect(_edit_roi)
+        self._btn_edit_tracks.clicked.connect(_edit_tracks)
+        self._btn_edit_lengths.clicked.connect(_edit_lengths)
+        self._btn_exclude_roi.clicked.connect(self._toggle_roi_type)
+        self._btn_open_res_tbl.clicked.connect(self._open_res_tbl_wndw)
 
     def _create_grain(self):
         self.wizard = ObjectWizard(
@@ -290,7 +295,7 @@ class MainWidget(Container):
         if self.grains_connector.active_grain_binding is not None:
             curr_bind = self.grains_connector.active_grain_binding
         else:
-            show_warning("Please select an active grain.")
+            show_warning("Please, select an active grain.")
             return
         self._viewer.layers.selection.select_only(curr_bind.layers_dict[layer_role])
         return curr_bind.layers_dict[layer_role]
@@ -299,7 +304,7 @@ class MainWidget(Container):
         if self.grains_connector.active_grain_binding is not None:
             curr_bind = self.grains_connector.active_grain_binding
         else:
-            show_warning("Please select an active grain.")
+            show_warning("Please, select an active grain.")
             return
         sh_layer = curr_bind.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE]
         col_idx = sh_layer.features.columns.get_loc("roi_type")
@@ -441,7 +446,7 @@ class MainWidget(Container):
         if self.grains_connector.active_grain_binding is not None:
             curr_bind = self.grains_connector.active_grain_binding
         else:
-            show_warning("Please select an active grain.")
+            show_warning("Please, select an active grain.")
             return
         refl_image_layer = curr_bind.layers_dict[LayerRole.REFL_SURFACE_IMAGE]
         tr_image_layer = curr_bind.layers_dict[LayerRole.TRANSM_SURFACE_IMAGE]
@@ -483,6 +488,9 @@ class MainWidget(Container):
         # get layers
         if self.grains_connector.active_grain_binding is not None:
             curr_bind = self.grains_connector.active_grain_binding
+        else:
+            show_warning("Please, select an active grain.")
+            return
         roi_layer = curr_bind.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE]
         track_points_layer = curr_bind.layers_dict[LayerRole.TRACK_POINTS_INTERACTIVE]
         if track_points_layer is None:
@@ -538,7 +546,7 @@ class MainWidget(Container):
             if self.grains_connector.active_grain_binding is not None:
                 curr_bind = self.grains_connector.active_grain_binding
             else:
-                show_warning("Please select an active grain.")
+                show_warning("Please, select an active grain.")
                 return
 
             dir_path = Path(self._config_service.settings.sample_dir).resolve()
