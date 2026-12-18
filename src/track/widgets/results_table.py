@@ -63,26 +63,37 @@ class ResultsTableWindow(QWidget):
         self.table_view.resizeRowsToContents()
 
         v_header = self.table_view.verticalHeader()
-        width = v_header.width() if v_header.isVisible() else 0
+        width = (
+            v_header.width() if (v_header is not None and v_header.isVisible()) else 0
+        )
         for col in range(self.model.columnCount()):
             width += self.table_view.columnWidth(col)
 
         width += self.table_view.frameWidth() * 2 + 24
 
         h_header = self.table_view.horizontalHeader()
-        height = h_header.height() if h_header.isVisible() else 0
+        height = (
+            h_header.height() if (h_header is not None and h_header.isVisible()) else 0
+        )
         for row in range(self.model.rowCount()):
             height += self.table_view.rowHeight(row)
 
         height += self.table_view.frameWidth() * 2 + 25
 
-        margins = self.layout().contentsMargins()
-        width += margins.left() + margins.right()
-        height += margins.top() + margins.bottom()
+        layout = self.layout()
+        if layout is not None:
+            margins = layout.contentsMargins()
+            width += margins.left() + margins.right()
+            height += margins.top() + margins.bottom()
 
-        screen_rect = QApplication.primaryScreen().availableGeometry()
-        max_w = int(screen_rect.width() * 0.9)
-        max_h = int(screen_rect.height() * 0.9)
+        screen = QApplication.primaryScreen()
+        if screen is not None:
+            screen_rect = screen.availableGeometry()
+            max_w = int(screen_rect.width() * 0.9)
+            max_h = int(screen_rect.height() * 0.9)
+        else:
+            max_w = int(1920 * 0.9)
+            max_h = int(1080 * 0.9)
 
         self.resize(min(width, max_w), min(height, max_h))
 
