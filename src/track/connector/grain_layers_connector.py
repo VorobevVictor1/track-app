@@ -218,7 +218,7 @@ class NapariGrainConnector:
             name=f"{binding.grain.number} {LayerRole.ROI_SHAPES_INTERACTIVE}",
             scale=(scale, scale),
             edge_color="roi_type",
-            edge_color_cycle=["#1efd01ff", "red"],
+            edge_color_cycle=["red", "blue"],
             edge_width=5,
             face_color="#ffffff00",
             features={"roi_type": np.empty(0, dtype=ROIType)},
