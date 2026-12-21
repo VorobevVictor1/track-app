@@ -181,7 +181,7 @@ class NapariGrainConnector:
                 size=30,
                 face_color="red",
                 border_color="red",
-                symbol="cross",
+                symbol="cross_lines",
                 text=text_p,
                 features=features_p,
             )

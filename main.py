@@ -19,7 +19,10 @@ if __name__ == "__main__":
 
     if app_conf.config_instance.settings.apply_mm_patch:
         from mm_camera_patch import apply_mm_live_view_patch
+        from napari_p_mark_patch import patch_napari_symbols
 
+        # add thin cross symbol
+        patch_napari_symbols()
         # fix grayscale live-view issue
         apply_mm_live_view_patch(app_conf.config_instance.settings.apply_mm_patch)
 
