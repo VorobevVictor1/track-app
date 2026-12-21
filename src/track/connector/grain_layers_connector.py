@@ -105,6 +105,15 @@ class NapariGrainConnector:
             LayerRole.LENGTHS_SHAPES,
         )
     )
+    ROLES_TO_SEEK = set(
+        (
+            LayerRole.REFL_SURFACE_IMAGE,
+            LayerRole.TRANSM_SURFACE_IMAGE,
+            LayerRole.TRANSM_STACK_IMAGES,
+            LayerRole.REFL_EDF_IMAGE,
+            LayerRole.TRANSM_EDF_IMAGE,
+        )
+    )
 
     def __init__(self, viewer: "Viewer") -> None:
         self._viewer = viewer
@@ -369,8 +378,33 @@ class NapariGrainConnector:
         # turn on new layers
         self.active_grain_binding = self.get_grain_binding(number)
         if self.active_grain_binding is not None:
-            for layer in self.active_grain_binding.layers_dict.values():
+            l_dict = self.active_grain_binding.layers_dict
+            for layer in l_dict.values():
                 layer.visible = True
+
+            try:
+                preview_id = self._viewer.layers.index("preview")
+                self.move_preview(l_dict, preview_id)
+            except ValueError:  # there is no preview layer so nothing to move
+                return
+
+    def move_preview(
+        self, active_layers_dict: dict[LayerRole, "Layer"], preview_id: int
+    ) -> bool:
+        id_for_preview = max(
+            self._viewer.layers.index(active_layers_dict[role])
+            for role in self.ROLES_TO_SEEK
+            if role in active_layers_dict
+        )
+        return self._viewer.layers.move(preview_id, id_for_preview + 1)
+
+    def remove(self, num: int) -> None:
+        try:
+            bind = self._bindings_dict.pop(num)
+            for _ in range(len(bind.layers_dict)):
+                self._viewer.layers.remove(bind.layers_dict.popitem()[1])
+        except KeyError:
+            raise ValueError(f"Object with number {num} is not found.")
 
     def gen_layers_tuple_to_save(
         self, grain_binding: GrainBinding
