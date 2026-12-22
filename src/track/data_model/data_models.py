@@ -1,5 +1,4 @@
 from dataclasses import InitVar, dataclass, field
-import warnings
 from numpy import empty, float32
 from numpy.typing import NDArray
 from enum import StrEnum, Enum, auto
@@ -127,7 +126,7 @@ class ScreenshotType(StrEnum):
 @dataclass(frozen=True)
 class SaveCalcData:
     # fields to save
-    grain_number: int
+    grain_name: str = field(init=False)
 
     num_of_tracks_circ: int = field(init=False)
     area_circ: float = field(init=False)
@@ -139,18 +138,24 @@ class SaveCalcData:
     density_poly_um: float = field(init=False)
     density_poly_cm: int = field(init=False)
 
-    dpar_1: float | None = field(init=False)
-    dpar_2: float | None = field(init=False)
-    dpar_3: float | None = field(init=False)
     dpar_mean: float | None = field(init=False)
+    dpars_lengths: tuple[float, ...]
 
     # 2. Init tuples
+    grain_number: InitVar[int]
+    version: InitVar[int]
     tracks: InitVar[tuple[int, ...]]
     areas: InitVar[tuple[float, ...]]
     densities: InitVar[tuple[float, ...]]
-    dpars_lengths: InitVar[tuple[float, ...]]
 
-    def __post_init__(self, tracks, areas, densities, dpars_lengths):
+    def __post_init__(
+        self,
+        grain_number: int,
+        version: int,
+        tracks: tuple[int, ...],
+        areas: tuple[float, ...],
+        densities: tuple[float, ...],
+    ):
 
         if not (len(tracks) == len(areas) == len(densities)):
             raise ValueError(
@@ -167,6 +172,7 @@ class SaveCalcData:
                 f"Tuple '{name}' must have 1 or 2 values, got instead: {len(seq)}"
             )
 
+        # guess that circle is first in tuples. Must be true for happy path
         # Track counts, areas and densities unpacking
         t_circ, t_poly = unpack_pair(tracks, "tracks")
         a_circ, a_poly = unpack_pair(areas, "areas")
@@ -176,25 +182,21 @@ class SaveCalcData:
         d_circ_cm = int(round(d_circ_um * 1e8, -3))
         d_poly_cm = int(round(d_poly_um * 1e8, -3))
 
-        # Unpacking dpars from dpars_lengths
-        if len(dpars_lengths) > 3:
-            warnings.warn(
-                f"For dpars_lengths received {len(dpars_lengths)} items (maximum is 3). Extra"
-                " values were discarded.",
-                UserWarning,
-                stacklevel=2,
-            )
-
-        valid_dpars = list(dpars_lengths[:3])
         dpar_mean = (
-            round(sum(valid_dpars) / len(valid_dpars), 2) if valid_dpars else None
+            round(sum(self.dpars_lengths) / len(self.dpars_lengths), 2)
+            if self.dpars_lengths
+            else None
         )
-        padded_dpars = (valid_dpars + [None, None, None])[:3]
-        dpars_to_save = [
-            round(dpar, 2) if dpar is not None else None for dpar in padded_dpars
-        ]
+        object.__setattr__(
+            self, "dpars_lengths", tuple(round(dpar, 2) for dpar in self.dpars_lengths)
+        )
 
         # dataclass fields assignmnent
+        object.__setattr__(
+            self,
+            "grain_name",
+            str(grain_number) if version == 0 else f"{grain_number}_{version}",
+        )
         object.__setattr__(self, "num_of_tracks_circ", t_circ)
         object.__setattr__(self, "area_circ", a_circ)
         object.__setattr__(self, "density_circ_um", d_circ_um)
@@ -205,7 +207,4 @@ class SaveCalcData:
         object.__setattr__(self, "density_poly_um", d_poly_um)
         object.__setattr__(self, "density_poly_cm", d_poly_cm)
 
-        object.__setattr__(self, "dpar_1", dpars_to_save[0])
-        object.__setattr__(self, "dpar_2", dpars_to_save[1])
-        object.__setattr__(self, "dpar_3", dpars_to_save[2])
         object.__setattr__(self, "dpar_mean", dpar_mean)

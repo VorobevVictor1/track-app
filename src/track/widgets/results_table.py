@@ -1,4 +1,4 @@
-from PyQt6.QtCore import Qt, QAbstractTableModel, QModelIndex
+from PyQt6.QtCore import Qt, QAbstractTableModel, QModelIndex, QTimer
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QTableView, QApplication
 
 from src.track.data_model.data_models import SaveCalcData
@@ -44,8 +44,8 @@ class ResultTableModel(QAbstractTableModel):
 
 
 class ResultsTableWindow(QWidget):
-    def __init__(self, data=None, headers=None):
-        super().__init__()
+    def __init__(self, data=None, headers=None, parent=None):
+        super().__init__(parent, Qt.WindowType.Window)
         self.setWindowTitle("Counting results")
         self.resize(600, 400)
 
@@ -58,6 +58,20 @@ class ResultsTableWindow(QWidget):
         if data and headers:
             self.set_data(data, headers)
 
+    def set_data(self, data, headers):
+        self.model = ResultTableModel(data, headers)
+        self.table_view.setModel(self.model)
+        self.model.layoutChanged.connect(self.schedule_fit)
+        self.schedule_fit()
+
+    def schedule_fit(self):
+        if self.isVisible():
+            QTimer.singleShot(0, self.fit_window_to_table)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.schedule_fit()
+
     def fit_window_to_table(self):
         self.table_view.resizeColumnsToContents()
         self.table_view.resizeRowsToContents()
@@ -69,7 +83,7 @@ class ResultsTableWindow(QWidget):
         for col in range(self.model.columnCount()):
             width += self.table_view.columnWidth(col)
 
-        width += self.table_view.frameWidth() * 2 + 24
+        width += self.table_view.frameWidth() * 2 + 20
 
         h_header = self.table_view.horizontalHeader()
         height = (
@@ -78,7 +92,7 @@ class ResultsTableWindow(QWidget):
         for row in range(self.model.rowCount()):
             height += self.table_view.rowHeight(row)
 
-        height += self.table_view.frameWidth() * 2 + 25
+        height += self.table_view.frameWidth() * 2 + 20
 
         layout = self.layout()
         if layout is not None:
@@ -96,8 +110,3 @@ class ResultsTableWindow(QWidget):
             max_h = int(1080 * 0.9)
 
         self.resize(min(width, max_w), min(height, max_h))
-
-    def set_data(self, data, headers):
-        self.model = ResultTableModel(data, headers)
-        self.table_view.setModel(self.model)
-        self.fit_window_to_table()

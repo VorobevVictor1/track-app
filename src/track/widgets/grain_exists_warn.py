@@ -6,10 +6,10 @@ if TYPE_CHECKING:
 
 
 def check_grain_exists(
-    num: int, source_dir_path: "Path", parent=None, attempt: int = 1
+    num: int, source_dir_path: "Path", parent=None, version: int = 1
 ) -> tuple["Path", int] | tuple[None, None]:
     if not source_dir_path.exists():
-        return source_dir_path, attempt - 1
+        return source_dir_path, version - 1
     else:
         reply = QMessageBox.warning(
             parent,
@@ -18,20 +18,20 @@ def check_grain_exists(
                 f"Grain with number {num} already exists in folder {source_dir_path.name}.<br>"
                 "Press Save to rewrite data.<br>"
                 "Press Cancel to cancel saving.<br>"
-                f"Press Retry to try saving to folder Grain_{num}_{attempt}"
+                f"Press Retry to try saving to folder GRAIN_{num}_{version}"
             ),
             QMessageBox.StandardButton.Save
             | QMessageBox.StandardButton.Cancel
             | QMessageBox.StandardButton.Retry,
         )
         if reply == QMessageBox.StandardButton.Save:
-            return source_dir_path, attempt - 1
+            return source_dir_path, version - 1
         elif reply == QMessageBox.StandardButton.Retry:
             return check_grain_exists(
                 num,
-                source_dir_path.with_name(f"Grain_{num}_{attempt}"),
+                source_dir_path.with_name(f"GRAIN_{num}_{version}"),
                 parent,
-                attempt + 1,
+                version + 1,
             )
         else:
             return None, None

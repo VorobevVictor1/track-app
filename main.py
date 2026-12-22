@@ -18,8 +18,8 @@ if __name__ == "__main__":
     print(app_conf.config_instance.settings)
 
     if app_conf.config_instance.settings.apply_mm_patch:
-        from mm_camera_patch import apply_mm_live_view_patch
-        from napari_p_mark_patch import patch_napari_symbols
+        from patches.mm_camera_patch import apply_mm_live_view_patch
+        from patches.napari_p_mark_patch import patch_napari_symbols
 
         # add thin cross symbol
         patch_napari_symbols()

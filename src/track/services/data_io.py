@@ -12,19 +12,17 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 HEADER = [
-    "Grain number",
-    "Number of tracks",
-    "Area, um^2",
-    "Density, 1/um^2",
-    "Density, 1/cm^2",
-    "Number of tracks",
-    "Area, um^2",
-    "Density, 1/um^2",
-    "Density, 1/cm^2",
-    "Dpar, um",
-    "Dpar, um",
-    "Dpar, um",
-    "Mean Dpar, um",
+    "Grain",
+    "Tracks\ncounted",
+    "Area,\num^2",
+    "Density,\n1/um^2",
+    "Density,\n1/cm^2",
+    "Tracks\ncounted",
+    "Area,\num^2",
+    "Density,\n1/um^2",
+    "Density,\n1/cm^2",
+    "Mean Dpar,\num",
+    "Dpars,\num",
 ]
 
 
@@ -126,6 +124,8 @@ def format_for_excel(row_data: SaveCalcData) -> list:
         if isinstance(val, float):
             # Change dot to comma so excel doesnt think that this is a date
             formatted.append(str(val).replace(".", ","))
+        elif isinstance(val, tuple):
+            formatted.append("; ".join(str(x).replace(".", ",") for x in val))
         else:
             formatted.append(val)
     return formatted
@@ -164,13 +164,13 @@ def save_screenshots(
     screenshot_dict: dict[str, npt.NDArray[np.uint8]],
     screenshots_dir: "Path",
     grain_number: int,
-    attempt: int,
+    version: int,
     extension: str = ".jpg",
 ):
     screenshot_path = (
         screenshots_dir / (f"{grain_number}_tracks{extension}")
-        if attempt == 0
-        else screenshots_dir / (f"{grain_number}_{attempt}_tracks{extension}")
+        if version == 0
+        else screenshots_dir / (f"{grain_number}_{version}_tracks{extension}")
     )
     save_img(
         cvtColor(screenshot_dict[ScreenshotType.W_TRACKS_WT_L], COLOR_RGB2BGR),
@@ -179,8 +179,8 @@ def save_screenshots(
     )
     screenshot_path = (
         screenshots_dir / (f"{grain_number}_no_tracks{extension}")
-        if attempt == 0
-        else screenshots_dir / (f"{grain_number}_{attempt}_no_tracks{extension}")
+        if version == 0
+        else screenshots_dir / (f"{grain_number}_{version}_no_tracks{extension}")
     )
     save_img(
         cvtColor(screenshot_dict[ScreenshotType.WT_TRACKS_WT_L], COLOR_RGB2BGR),
@@ -189,8 +189,8 @@ def save_screenshots(
     )
     screenshot_path = (
         screenshots_dir / (f"{grain_number}_lengths{extension}")
-        if attempt == 0
-        else screenshots_dir / (f"{grain_number}_{attempt}_lengths{extension}")
+        if version == 0
+        else screenshots_dir / (f"{grain_number}_{version}_lengths{extension}")
     )
     save_img(
         cvtColor(screenshot_dict[ScreenshotType.W_LENGTHS_WT_T], COLOR_RGB2BGR),

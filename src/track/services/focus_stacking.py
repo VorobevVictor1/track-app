@@ -63,7 +63,7 @@ class FocusStacker(object):
         """Pipeline to focus stack a list of images."""
         # if isinstance(image_files[0], str):
         #     image_matrices = self._read_images(image_files)
-        # else: #NOTE: временный костыль.
+        # else: #NOTE: temp fix.
         image_matrices = image_files
         # images = self._align_images(image_matrices)
         laplacian = self._compute_laplacian(image_matrices)

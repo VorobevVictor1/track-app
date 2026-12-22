@@ -4,7 +4,6 @@ if TYPE_CHECKING:
     import napari
     from src.track.data_model.grain_cls import Grain
 
-import warnings
 from pathlib import Path
 from pymmcore_plus import CMMCorePlus
 from useq import MDASequence, ZAboveBelow, Position
@@ -96,7 +95,7 @@ class MainWidget(Container):
         else:
             raise ValueError("Config object is not initialized")
 
-        self._res_tbl_wndw: ResultsTableWindow = ResultsTableWindow()
+        self._res_tbl_wndw: ResultsTableWindow = ResultsTableWindow(parent=self.native)
         self.next_grain_num: int
         data = read_result_table(
             Path(self._config_service.settings.sample_dir).resolve() / "results.csv"
@@ -326,7 +325,7 @@ class MainWidget(Container):
         sh_layer.refresh_colors()
 
     def _open_res_tbl_wndw(self):
-        if not hasattr(self._res_tbl_wndw, "model") is None:
+        if not hasattr(self._res_tbl_wndw, "model"):
             data = read_result_table(
                 Path(self._config_service.settings.sample_dir).resolve() / "results.csv"
             )
@@ -565,11 +564,11 @@ class MainWidget(Container):
             curr_grain = curr_bind.grain
             grain_number = curr_grain.number
 
-            grain_source_path, attempt = check_grain_exists(
+            grain_source_path, version = check_grain_exists(
                 grain_number,
                 dir_path / "source_data" / ("GRAIN_" + str(grain_number)),
             )
-            if grain_source_path is not None and attempt is not None:
+            if grain_source_path is not None and version is not None:
                 save_source_data(
                     self.grains_connector.gen_layers_tuple_to_save(curr_bind),
                     grain_source_path,
@@ -579,26 +578,20 @@ class MainWidget(Container):
                 densities = curr_grain.track_densities
                 dpars = tuple(dpar.length for dpar in curr_grain.dpar_tuple)
                 if len(roi_areas) > 2:
-                    show_warning(
-                        "No more then 2 ROI is supported for auto measurments save."
-                    )
+                    show_warning("No more then 2 ROI is supported for saving.")
                     return
                 elif len(roi_areas) == 0:
                     show_warning("There is no ROI data to save.")
                     return
-                # guess that circle is first in tuples. Must be true for happy path
                 else:
-                    with warnings.catch_warnings(record=True) as caught_warnings:
-                        data_to_save = SaveCalcData(
-                            grain_number=grain_number,
-                            tracks=track_counts,
-                            areas=roi_areas,
-                            densities=densities,
-                            dpars_lengths=dpars,
-                        )
-                    if caught_warnings:
-                        for w in caught_warnings:
-                            show_warning(str(w.message))
+                    data_to_save = SaveCalcData(
+                        grain_number=grain_number,
+                        version=version,
+                        tracks=track_counts,
+                        areas=roi_areas,
+                        densities=densities,
+                        dpars_lengths=dpars,
+                    )
                 self._res_tbl_wndw.model.add_row(data_to_save)
                 uppend_result_table(
                     data_to_save,
@@ -606,7 +599,7 @@ class MainWidget(Container):
                 )
                 screenshots = self.grains_connector.make_screenshots()
                 save_screenshots(
-                    screenshots, dir_path / "screenshots", grain_number, attempt, ".jpg"
+                    screenshots, dir_path / "screenshots", grain_number, version, ".jpg"
                 )
             else:
                 show_info("Grain saving cancelled. Data was not saved.")
