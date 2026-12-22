@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
 )
 
 from src.track.data_model.grain_cls import Grain, GrainAttributeAssignmentError
+from patches.mm_camera_patch import frame_postproc
 
 
 class Page(IntEnum):
@@ -138,13 +139,10 @@ class SurfacePage(ImageSnapPage):
         )
 
     def create_numpy_image(self) -> NDArray[np.uint8] | NDArray[np.uint16]:
-        img = None
-        try:
+        if self.microscope.isSequenceRunning():
+            img = frame_postproc(self.microscope.getLastImage())
+        else:
             img = self.microscope.snap()
-        except RuntimeError:  # live view is on. So we need to fisrt off it.
-            self.microscope.stopSequenceAcquisition()
-            img = self.microscope.snap()
-            self.microscope.startContinuousSequenceAcquisition()
         return img
 
 
