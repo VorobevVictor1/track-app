@@ -49,9 +49,7 @@ if __name__ == "__main__":
         my_widg, name="COMET-FTA", menu=viewer.window.window_menu
     )
     w.title.close_button.hide()
-    SCALE_BAR_LENGTH = 20  # in layer units
     is_scale_bar_visible = True
-    viewer.canvas.overlays.scale_bar.length = SCALE_BAR_LENGTH
     viewer.canvas.overlays.scale_bar.visible = is_scale_bar_visible
     # delete min-max widget
     viewer.window.remove_dock_widget(viewer.window.dock_widgets["MinMax"])

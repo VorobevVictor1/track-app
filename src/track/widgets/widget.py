@@ -9,6 +9,8 @@ from pymmcore_plus import CMMCorePlus
 from useq import MDASequence, ZAboveBelow, Position
 
 from magicgui.widgets import Container, create_widget, ComboBox, PushButton, CheckBox
+from pymmcore_widgets import ObjectivesWidget
+from PyQt6.QtCore import QTimer
 
 # from napari.qt.threading import create_worker
 from napari.utils.notifications import show_warning, show_info
@@ -48,17 +50,6 @@ from src.track.services.focus_stacking import FocusStacker
 from src.track.widgets.grain_creation_wizard import ObjectWizard
 from src.track.widgets.grain_exists_warn import check_grain_exists
 from src.track.widgets.results_table import ResultsTableWindow
-
-
-# TODO: заменить на mmc.getPixelSizeUm в коде где надо. Добавить увеличения и объективы в mm_config
-# lenses scales in px/um
-OBJECTIVE_PX_PER_UM = {
-    Objective.X5: 1.46,
-    Objective.X10: 2.91,
-    Objective.X20: 5.88,
-    Objective.X50: 14.53,
-    Objective.X100: 29.55,
-}
 
 
 class MainWidget(Container):
@@ -123,7 +114,7 @@ class MainWidget(Container):
             [
                 self._create_grain_button,
                 self._grains,
-                self._magnification_combo,
+                # self._magnification_combo,
                 self._btn_edit_roi,
                 self._btn_exclude_roi,
                 self._btn_edit_tracks,
@@ -144,6 +135,7 @@ class MainWidget(Container):
                 # self._run_button,
             ]
         )
+        self.native.layout().insertWidget(2, self._magnification_combo)
 
     def _build_ui(self):
         """Initializes ui elements for widget"""
@@ -176,10 +168,8 @@ class MainWidget(Container):
             is_result=True,
             options={"value": 0},
         )
-        self._magnification_combo: ComboBox = ComboBox(
-            label="Objective",
-            choices=[objective.value for objective in Objective],
-            value=Objective.X100.value,
+        self._magnification_combo: ObjectivesWidget = ObjectivesWidget(
+            parent=self.native
         )
         self._create_grain_button: PushButton = PushButton(text="Create grain")
         # self._run_button = create_widget(
@@ -255,6 +245,15 @@ class MainWidget(Container):
         self._btn_exclude_roi.clicked.connect(self._toggle_roi_type)
         self._btn_open_res_tbl.clicked.connect(self._open_res_tbl_wndw)
         self._btn_remove_curr_gr.clicked.connect(self._remove_active)
+        self._magnification_combo._combo._combo.currentIndexChanged.connect(
+            self._schedule_viewer_fit
+        )
+
+    def _schedule_viewer_fit(self):
+        QTimer.singleShot(0, lambda: self._viewer.fit_to_view(margin=0.01))
+
+    def get_scale(self):
+        return self._mmc.getPixelSizeUm()
 
     def _create_grain(self):
         self.wizard = ObjectWizard(
@@ -268,7 +267,7 @@ class MainWidget(Container):
         self.wizard.rejected.connect(self._on_grain_creation_reject)
 
     def _on_created_grain(self, grain: "Grain"):
-        scale = 1 / OBJECTIVE_PX_PER_UM[Objective(self._magnification_combo.value)]
+        scale = self.get_scale()
         new_binding = self.grains_connector.create_grain_binding(
             grain, scale, "micrometer"
         )
@@ -277,10 +276,7 @@ class MainWidget(Container):
             grain.refl_surface_image.shape[1] * 1.25,
         )
         new_binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE].add(
-            data=gen_circle_coords(
-                962.0, OBJECTIVE_PX_PER_UM[Objective(self._magnification_combo.value)]
-            )
-            + tr,
+            data=gen_circle_coords(962.0, 1 / scale) + tr,
             shape_type="ellipse",
         )
 
@@ -390,8 +386,7 @@ class MainWidget(Container):
         #     )
 
         #     # prepare objective scale
-        #     objective = Objective(self._magnification_combo.value)
-        #     px_per_um = OBJECTIVE_PX_PER_UM[objective]
+        #     px_per_um = 1 / self.get_scale()
 
         #     image_transforms = OutputTranforms2D(
         #         affine_matrix=right_layer.affine,
@@ -533,8 +528,7 @@ class MainWidget(Container):
         points_mask = points_to_mask(track_points_layer, shape, target_world_to_data)
 
         # prepare objective scale
-        objective = Objective(self._magnification_combo.value)
-        px_per_um = OBJECTIVE_PX_PER_UM[objective]
+        px_per_um = 1 / self.get_scale()
 
         calc_result = self._calculations_service.process_calc_request(
             CalculationRequest(
@@ -629,13 +623,14 @@ class MainWidget(Container):
     def _stack_imgs(self):
         imgs_list = self._viewer.layers["stack"].data
         stack = self._focus_stacking_service.focus_stack(imgs_list)
+        scale = self.get_scale()
         self._viewer.add_image(
             stack,
             name="stacked",
             units="micrometer",
             scale=(
-                1 / OBJECTIVE_PX_PER_UM[Objective.X100],
-                1 / OBJECTIVE_PX_PER_UM[Objective.X100],
+                scale,
+                scale,
             ),
         )
 
@@ -645,14 +640,15 @@ class MainWidget(Container):
     def on_mda_finished(self):
         from numpy import asarray
 
+        scale = self.get_scale()
         self._viewer.add_image(
             asarray(self._frame_buffer),
             multiscale=False,
             name="stack",
             units="micrometer",
             scale=(
-                1 / OBJECTIVE_PX_PER_UM[Objective.X100],
-                1 / OBJECTIVE_PX_PER_UM[Objective.X100],
+                scale,
+                scale,
             ),
         )
         self._frame_buffer.clear()

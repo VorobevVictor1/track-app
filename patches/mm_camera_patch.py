@@ -1,15 +1,5 @@
 from __future__ import annotations
 
-from src.track.data_model.data_models import Objective
-
-OBJECTIVE_PX_PER_UM = {
-    Objective.X5: 1.46,
-    Objective.X10: 2.91,
-    Objective.X20: 5.88,
-    Objective.X50: 14.53,
-    Objective.X100: 29.55,
-}
-
 import contextlib
 from typing import TYPE_CHECKING
 
@@ -164,7 +154,7 @@ class PatchedCoreViewerLink(QObject):
             self._update_viewer(self._mmc.getImage())
 
     def _start_live(self) -> None:
-        interval = 40  # 40 milliseconds = 25 fps
+        interval = 40  # 40 milliseconds = 25 fps Does not depend on exposure
         self._live_timer_id = self.startTimer(interval, Qt.TimerType.PreciseTimer)
 
     def _stop_live(self) -> None:
@@ -189,7 +179,7 @@ class PatchedCoreViewerLink(QObject):
             except (RuntimeError, IndexError):
                 # circular buffer empty
                 return
-
+        # TODO: rewrite. This is bad. Throws error to ok images. grayscale e.g.
         if data is not None and len(data.shape) == 2:
             data = frame_postproc(data)
         try:
@@ -201,19 +191,12 @@ class PatchedCoreViewerLink(QObject):
             )
 
         preview_layer.metadata["mode"] = "preview"
-        # return to default
+
         if (pix_size := self._mmc.getPixelSizeUm()) != 0:
-            preview_layer.scale = (
-                1 / OBJECTIVE_PX_PER_UM[Objective.X100],
-                1 / OBJECTIVE_PX_PER_UM[Objective.X100],
-            )
+            preview_layer.scale = (pix_size, pix_size)
         else:
             # return to default
-
-            preview_layer.scale = [
-                1 / OBJECTIVE_PX_PER_UM[Objective.X100],
-                1 / OBJECTIVE_PX_PER_UM[Objective.X100],
-            ]  # TODO: temporary hard code
+            preview_layer.scale = [1.0, 1.0]
 
 
 def apply_mm_live_view_patch(need_to_apply: bool):
