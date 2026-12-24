@@ -40,6 +40,14 @@ class FieldName(StrEnum):
     NEED_TRANSM_EDF = "need_transm_edf"
     NEED_TRANSM_STACK = "need_transm_stack"
     GRAIN_ID = "grain_id"
+    SURF_REFL_OBJ = "surf_reflected_obj"
+    SURF_TRANSM_OBJ = "surf_transmitted_obj"
+    EDF_REFL_OBJ = "edf_reflected_obj"
+    EDF_TRANSM_OBJ = "edf_transmitted_obj"
+
+
+class ObjectivesError(ValueError):
+    pass
 
 
 class IntroPage(QWizardPage):
@@ -86,12 +94,18 @@ class ImageSnapPage(QWizardPage):
         self.setSubTitle(subtitle)
         self.image_array: NDArray[np.uint8] | NDArray[np.uint16]
         self.microscope = microscope_controller
+        self.used_obj_label: str = self.microscope.getStateLabel("Objective")
+        self.scale: float
 
         layout = QVBoxLayout()
+        snap_layout = QHBoxLayout()
 
+        self.lbl_obj = QLabel(f"Objective: {self.used_obj_label}")
         self.btn_snap = QPushButton("Snap image")
+        snap_layout.addWidget(self.lbl_obj)
+        snap_layout.addWidget(self.btn_snap)
         self.btn_snap.clicked.connect(self.on_snap)
-        layout.addWidget(self.btn_snap)
+        layout.addLayout(snap_layout)
 
         self.preview_label = QLabel("Preview is empty")
         self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -107,7 +121,8 @@ class ImageSnapPage(QWizardPage):
         self.setLayout(layout)
 
     def on_snap(self):
-        self.image_array = self.create_numpy_image()
+        self.image_array, self.used_obj_label = self.create_numpy_image()
+        self.lbl_obj.setText(f"Objective: {self.used_obj_label}")
         new_shape = (
             int(self.image_array.shape[-2] / 8),
             int(self.image_array.shape[-3] / 8),
@@ -116,7 +131,7 @@ class ImageSnapPage(QWizardPage):
         self.update_preview(preview_img)
         self.completeChanged.emit()
 
-    def create_numpy_image(self) -> NDArray[np.uint8] | NDArray[np.uint16]:
+    def create_numpy_image(self) -> tuple[NDArray[np.uint8] | NDArray[np.uint16], str]:
         raise NotImplementedError
 
     def update_preview(self, arr: np.ndarray):
@@ -128,6 +143,9 @@ class ImageSnapPage(QWizardPage):
     def isComplete(self) -> bool:
         return hasattr(self, "image_array")
 
+    def cleanupPage(self):
+        pass  # value of label widget doesnt refresh to initial value
+
 
 class SurfacePage(ImageSnapPage):
     def __init__(self, type: str, microscope_controller: "CMMCorePlus", parent=None):
@@ -137,13 +155,19 @@ class SurfacePage(ImageSnapPage):
             microscope_controller,
             parent,
         )
+        self.registerField(FieldName(f"surf_{type}_obj"), self.lbl_obj, property="text")
 
-    def create_numpy_image(self) -> NDArray[np.uint8] | NDArray[np.uint16]:
+    def create_numpy_image(self) -> tuple[NDArray[np.uint8] | NDArray[np.uint16], str]:
         if self.microscope.isSequenceRunning():
             img = frame_postproc(self.microscope.getLastImage())
         else:
             img = self.microscope.snap()
-        return img
+        try:
+            obj = self.microscope.getStateLabel("Objective")
+            self.scale = self.microscope.getPixelSizeUm()
+        except RuntimeError:
+            obj = "None"
+        return img, obj
 
 
 class EDFPage(ImageSnapPage):
@@ -154,9 +178,19 @@ class EDFPage(ImageSnapPage):
             microscope_controller,
             parent,
         )
+        self.registerField(FieldName(f"edf_{type}_obj"), self.lbl_obj, property="text")
 
-    def create_numpy_image(self) -> np.ndarray:
-        return self.microscope.snap()
+    def create_numpy_image(self) -> tuple[NDArray[np.uint8] | NDArray[np.uint16], str]:
+        if self.microscope.isSequenceRunning():
+            img = frame_postproc(self.microscope.getLastImage())
+        else:
+            img = self.microscope.snap()
+        try:
+            obj = self.microscope.getStateLabel("Objective")
+            self.scale = self.microscope.getPixelSizeUm()
+        except RuntimeError:
+            obj = "None"
+        return img, obj
 
 
 class SummaryPage(QWizardPage):
@@ -168,17 +202,21 @@ class SummaryPage(QWizardPage):
 
         layout = QVBoxLayout()
         self.info_label = QLabel()
-        # self.info_label.setWordWrap(True)
         layout.addWidget(self.info_label)
         self.setLayout(layout)
 
     def initializePage(self):
         _tmp = self.wizard()
-        if isinstance(_tmp, ObjectWizard):  # always true. Just for linter
-            wizard: ObjectWizard = _tmp
+        wizard: ObjectWizard = _tmp  # type: ignore[reportAssignmentType]
         try:
             wizard.build_object()
         except GrainAttributeAssignmentError as e:
+            notes = getattr(e, "__notes__", [])
+            notes_str = ""
+            for note in notes:
+                notes_str += note + " <br>"
+            self.info_label.setText(f"{e} <br>{notes_str}")
+        except ObjectivesError as e:
             self.info_label.setText(f"{e}")
         else:
             obj = wizard.created_object
@@ -186,11 +224,12 @@ class SummaryPage(QWizardPage):
             if obj:
                 self.info_label.setText(
                     f"<b>Grain {self.field(FieldName.GRAIN_ID)} will be created with next properties:</b><br><br>"
-                    f"Transmitted light image <br>"
-                    f"Reflected light image <br>"
-                    f"{'Reflected light EDF image <br>' if self.field(FieldName.NEED_REFL_EDF) else ''}"
-                    f"{'Z-stack of transmittted light images <br>' if self.field(FieldName.NEED_TRANSM_STACK) else ''}"
-                    f"{'Transmitted light EDF image <br>' if self.field(FieldName.NEED_TRANSM_EDF) else ''}"
+                    f"Pixel size: {obj.images_scale:.4f} um.<br>"
+                    f"Reflected light image.<br>"
+                    f"{'Reflected light EDF image.<br>' if self.field(FieldName.NEED_REFL_EDF) else ''}"
+                    f"Transmitted light image.<br>"
+                    f"{'Z-stack of transmittted light images.<br>' if self.field(FieldName.NEED_TRANSM_STACK) else ''}"
+                    f"{'Transmitted light EDF image.<br>' if self.field(FieldName.NEED_TRANSM_EDF) else ''}"
                 )
 
 
@@ -263,14 +302,34 @@ class ObjectWizard(QWizard):
             transm_edf = self.transm_edf_page.image_array
         except AttributeError:
             transm_edf = None
-
+        if self._is_same_obg():
+            scale = (
+                self.refl_surf_page.scale
+            )  # if used same objective, then scale on every page should be equivalent
+        else:
+            raise ObjectivesError(
+                "Using different objectives to snap images is not supported.\n"
+                "Check image snap pages and resnap image with different objective.\n"
+                "Or press Finish to close grain creation wizard."
+            )
         self.created_object = Grain(
             number=grain_id,
             refl_surface=refl_surf,
             transm_surface=transm_surf,
             refl_edf=refl_edf,
             transm_edf=transm_edf,
+            images_scale=scale,
         )
+
+    def _is_same_obg(self):
+        objectives = set(
+            (self.refl_surf_page.used_obj_label, self.transm_surf_page.used_obj_label)
+        )
+        if self.field(FieldName.NEED_REFL_EDF):
+            objectives.add(self.refl_edf_page.used_obj_label)
+        if self.field(FieldName.NEED_TRANSM_EDF):
+            objectives.add(self.transm_edf_page.used_obj_label)
+        return len(objectives) == 1
 
     def accept(self):
         if self.created_object is not None:

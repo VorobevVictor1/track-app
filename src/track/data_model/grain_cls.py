@@ -9,7 +9,32 @@ class GrainAttributeAssignmentError(ValueError, TypeError):
     pass
 
 
+class Scale:
+    def __set_name__(self, owner, name: str):
+        self.private_name = "_" + name
+
+    def __get__(self, obj, dtype=None) -> float:
+        return getattr(obj, self.private_name)
+
+    def __set__(self, obj, value):
+        try:
+            self.validate(value)
+        except (ValueError, TypeError) as exc:
+            err = GrainAttributeAssignmentError(f"Images scale assignmnent failed.")
+            err.add_note(str(exc))
+            raise err from None
+        setattr(obj, self.private_name, value)
+
+    def validate(self, value):
+        if not isinstance(value, (float)):
+            raise TypeError(f"Expected {value!r} to be a float")
+        if value < 0:
+            raise ValueError(f"Expected {value!r} to be no more than 0")
+
+
 class Grain:
+    images_scale = Scale()
+
     def __init__(
         self,
         number: int,
@@ -22,6 +47,7 @@ class Grain:
         transm_stack: npt.NDArray[np.uint8] | npt.NDArray[np.uint16] | None = None,
         refl_edf: npt.NDArray[np.uint8] | npt.NDArray[np.uint16] | None = None,
         transm_edf: npt.NDArray[np.uint8] | npt.NDArray[np.uint16] | None = None,
+        images_scale: float = 1.0,
     ):
         self.number = number
 
@@ -51,6 +77,7 @@ class Grain:
             self.refl_edf = refl_edf
         if transm_edf is not None:
             self.transm_edf = transm_edf
+        self.images_scale = images_scale
 
     @staticmethod
     def _check_imgs_size_equality(

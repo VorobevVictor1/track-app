@@ -13,7 +13,7 @@ from pymmcore_widgets import ObjectivesWidget
 from PyQt6.QtCore import QTimer
 
 # from napari.qt.threading import create_worker
-from napari.utils.notifications import show_warning, show_info
+from napari.utils.notifications import show_warning, show_info, show_error
 
 from src.track.data_model.data_models import (
     Objective,
@@ -266,20 +266,19 @@ class MainWidget(Container):
         self.wizard.objectCreated.connect(self._on_created_grain)
         self.wizard.rejected.connect(self._on_grain_creation_reject)
 
-    def _on_created_grain(self, grain: "Grain"):
-        scale = self.get_scale()
-        new_binding = self.grains_connector.create_grain_binding(
-            grain, scale, "micrometer"
-        )
+    def add_grain_to_workscope(self, grain: "Grain"):
+        new_binding = self.grains_connector.create_grain_binding(grain, "micrometer")
         tr = (
             grain.refl_surface_image.shape[0] * 0.25,
             grain.refl_surface_image.shape[1] * 1.25,
         )
         new_binding.layers_dict[LayerRole.ROI_SHAPES_INTERACTIVE].add(
-            data=gen_circle_coords(962.0, 1 / scale) + tr,
+            data=gen_circle_coords(962.0, 1 / grain.images_scale) + tr,
             shape_type="ellipse",
         )
 
+    def _on_created_grain(self, grain: "Grain"):
+        self.add_grain_to_workscope(grain)
         self._grains.choices = self.grains_connector._bindings_dict.keys()
         self._grains.value = grain.number
         self.next_grain_num = grain.number + 1
@@ -528,7 +527,7 @@ class MainWidget(Container):
         points_mask = points_to_mask(track_points_layer, shape, target_world_to_data)
 
         # prepare objective scale
-        px_per_um = 1 / self.get_scale()
+        px_per_um = 1 / curr_bind.grain.images_scale
 
         calc_result = self._calculations_service.process_calc_request(
             CalculationRequest(
@@ -546,6 +545,7 @@ class MainWidget(Container):
 
     # Data I\O
     def _save_grain_data(self):
+        # TODO: make thread for saving to file system
         self._save_current_buton.enabled = False
         try:
             if self.grains_connector.active_grain_binding is not None:
@@ -586,6 +586,7 @@ class MainWidget(Container):
                         densities=densities,
                         dpars_lengths=dpars,
                     )
+
                 self._res_tbl_wndw.model.add_row(data_to_save)
                 uppend_result_table(
                     data_to_save,
@@ -621,7 +622,10 @@ class MainWidget(Container):
 
     # Working with image stacks
     def _stack_imgs(self):
-        imgs_list = self._viewer.layers["stack"].data
+        try:
+            imgs_list = self._viewer.layers["stack"].data
+        except KeyError:
+            show_error("Image stack is not captured.")
         stack = self._focus_stacking_service.focus_stack(imgs_list)
         scale = self.get_scale()
         self._viewer.add_image(

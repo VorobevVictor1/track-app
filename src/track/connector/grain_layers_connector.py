@@ -120,13 +120,12 @@ class NapariGrainConnector:
         self._bindings_dict: dict[int, GrainBinding] = {}
         self.active_grain_binding: GrainBinding | None = None
 
-    def create_grain_binding(
-        self, grain: Grain, scale: float, units: str
-    ) -> GrainBinding:
+    def create_grain_binding(self, grain: Grain, units: str) -> GrainBinding:
         if grain.number in self._bindings_dict:
             raise ValueError(f"Grain {grain.number} already exists.")
         binding = GrainBinding(grain)
 
+        scale = grain.images_scale
         binding = self._add_images(binding, scale, units)
         binding = self._add_points(binding, scale, units)
         binding = self._add_shapes(binding, scale, units)
@@ -387,6 +386,7 @@ class NapariGrainConnector:
                 self.move_preview(l_dict, preview_id)
             except ValueError:  # there is no preview layer so nothing to move
                 return
+        self._viewer.fit_to_view(margin=0.01)
 
     def move_preview(
         self, active_layers_dict: dict[LayerRole, "Layer"], preview_id: int
