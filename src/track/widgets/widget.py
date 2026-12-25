@@ -93,7 +93,7 @@ class MainWidget(Container):
         )
         self._res_tbl_wndw.set_data(data[1:], data[0])
         try:
-            self.next_grain_num = int(data[-1][0]) + 1
+            self.next_grain_num = int(data[-1][0].split("_")[0]) + 1
         except ValueError:
             self.next_grain_num = 1
 

@@ -6,6 +6,7 @@ from tomllib import TOMLDecodeError
 
 from track.widgets.widget import MainWidget
 import src.track.services.app_configuration as app_conf
+from patches.mm_mw_patch import apply_mm_mw_patch
 
 
 if __name__ == "__main__":
@@ -25,10 +26,6 @@ if __name__ == "__main__":
         patch_napari_symbols()
         # fix grayscale live-view issue
         apply_mm_live_view_patch(app_conf.config_instance.settings.apply_mm_patch)
-
-        from patches.mm_mw_patch import apply_mm_mw_patch
-        # remove unnessesary widgets
-        apply_mm_mw_patch()
 
     # Create a `viewer`
     viewer = napari.Viewer()
@@ -54,16 +51,6 @@ if __name__ == "__main__":
     # delete min-max widget
     viewer.window.remove_dock_widget(viewer.window.dock_widgets["MinMax"])
 
-    mw = get_main_window()
-
-    for toolbar in mw.findChildren(QToolBar):
-        if toolbar.windowTitle() in (
-            "Objectives",
-            "Configuration",
-            "Channels",
-            "Shutters",
-        ):
-            mw.removeToolBar(toolbar)
-            toolbar.deleteLater()
-    del mw
+    # remove unnessesary widgets
+    apply_mm_mw_patch()
     napari.run()
