@@ -9,7 +9,7 @@ from pymmcore_plus import CMMCorePlus
 from useq import MDASequence, ZAboveBelow, Position
 
 from magicgui.widgets import Container, create_widget, ComboBox, PushButton, CheckBox
-from pymmcore_widgets import ObjectivesWidget
+from src.track.widgets.objectives_combo import ObjectivesWidget
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QHBoxLayout
 
@@ -47,7 +47,7 @@ from src.track.services.data_io import (
 )
 from src.track.services.stack_capture import StackMaker
 from src.track.services.focus_stacking import FocusStacker
-from src.track.widgets.grain_creation_wizard import ObjectWizard
+from src.track.widgets.grain_creation_wizard import ObjectWizard, ObjectivesError
 from src.track.widgets.grain_exists_warn import check_grain_exists
 from src.track.widgets.results_table import ResultsTableWindow
 
@@ -173,7 +173,7 @@ class MainWidget(Container):
             options={"value": 0},
         )
         self._magnification_combo: ObjectivesWidget = ObjectivesWidget(
-            parent=self.native
+            parent=self.native,
         )
         self._create_grain_button: PushButton = PushButton(text="Create grain")
         # self._run_button = create_widget(
@@ -257,9 +257,14 @@ class MainWidget(Container):
         self._btn_exclude_roi.clicked.connect(self._toggle_roi_type)
         self._btn_open_res_tbl.clicked.connect(self._open_res_tbl_wndw)
         self._btn_remove_curr_gr.clicked.connect(self._remove_active)
-        self._magnification_combo._combo._combo.currentIndexChanged.connect(
-            self._schedule_viewer_fit
-        )
+        try:
+            self._magnification_combo._combo._combo.currentIndexChanged.connect(
+                self._schedule_viewer_fit
+            )
+        except AttributeError:  # Objective device is not found
+            self._magnification_combo._combo.currentIndexChanged.connect(
+                self._schedule_viewer_fit
+            )
         self._hide_prev_btn.clicked.connect(_prev_l)
 
     def _schedule_viewer_fit(self):
@@ -269,15 +274,18 @@ class MainWidget(Container):
         return self._mmc.getPixelSizeUm()
 
     def _create_grain(self):
-        self.wizard = ObjectWizard(
-            parent=self._viewer.window._qt_viewer,
-            default_id=self.next_grain_num,
-            microscope_controller=self._mmc,
-        )
-        self.wizard.show()
+        try:
+            self.wizard = ObjectWizard(
+                parent=self._viewer.window._qt_viewer,
+                default_id=self.next_grain_num,
+                microscope_controller=self._mmc,
+            )
+            self.wizard.show()
 
-        self.wizard.objectCreated.connect(self._on_created_grain)
-        self.wizard.rejected.connect(self._on_grain_creation_reject)
+            self.wizard.objectCreated.connect(self._on_created_grain)
+            self.wizard.rejected.connect(self._on_grain_creation_reject)
+        except ObjectivesError as err:
+            show_error(str(err))
 
     def add_grain_to_workscope(self, grain: "Grain"):
         new_binding = self.grains_connector.create_grain_binding(grain, "micrometer")

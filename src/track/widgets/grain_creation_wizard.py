@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QMessageBox,
 )
+from pymmcore_widgets._util import guess_objective_or_prompt
 
 from src.track.data_model.grain_cls import Grain, GrainAttributeAssignmentError
 from patches.mm_camera_patch import frame_postproc
@@ -94,7 +95,17 @@ class ImageSnapPage(QWizardPage):
         self.setSubTitle(subtitle)
         self.image_array: NDArray[np.uint8] | NDArray[np.uint16]
         self.microscope = microscope_controller
-        self.used_obj_label: str = self.microscope.getCurrentConfig("Objective")
+        try:
+            device = guess_objective_or_prompt(self.microscope, parent)
+            if device is None:
+                self.obj_device_name: str = "Objective"
+            else:
+                self.obj_device_name: str = device
+            self.used_obj_label: str = self.microscope.getStateLabel(
+                self.obj_device_name
+            )
+        except RuntimeError:
+            raise ObjectivesError("Please set an objective device in your config.")
         self.scale: float
 
         layout = QVBoxLayout()
@@ -163,7 +174,7 @@ class SurfacePage(ImageSnapPage):
         else:
             img = self.microscope.snap()
         try:
-            obj = self.microscope.getCurrentConfig("Objective")
+            obj = self.microscope.getStateLabel(self.obj_device_name)
             self.scale = self.microscope.getPixelSizeUm()
         except RuntimeError:
             obj = "None"
@@ -186,7 +197,7 @@ class EDFPage(ImageSnapPage):
         else:
             img = self.microscope.snap()
         try:
-            obj = self.microscope.getCurrentConfig("Objective")
+            obj = self.microscope.getStateLabel(self.obj_device_name)
             self.scale = self.microscope.getPixelSizeUm()
         except RuntimeError:
             obj = "None"
