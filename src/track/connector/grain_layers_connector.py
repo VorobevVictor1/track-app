@@ -319,7 +319,7 @@ class NapariGrainConnector:
             name=f"{binding.grain.number} {LayerRole.LENGTHS_SHAPES}",
             scale=(scale, scale),
             edge_color="length_type",
-            edge_color_cycle=["#1efd01ff"],
+            edge_color_cycle=["red"],
             edge_width=5,
             face_color="#ffffff00",
             features=features_l,

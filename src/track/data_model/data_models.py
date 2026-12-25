@@ -107,16 +107,6 @@ class CalculationResult:
             )
 
 
-# TODO: add integration with pymmcore_plus so objective types are not hardcoded
-# objectives magnifications for my microscope
-class Objective(StrEnum):
-    X5 = "X5"
-    X10 = "X10"
-    X20 = "X20"
-    X50 = "X50"
-    X100 = "X100"
-
-
 class ScreenshotType(StrEnum):
     W_TRACKS_WT_L = "with"
     WT_TRACKS_WT_L = "without"

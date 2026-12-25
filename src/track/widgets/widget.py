@@ -11,12 +11,12 @@ from useq import MDASequence, ZAboveBelow, Position
 from magicgui.widgets import Container, create_widget, ComboBox, PushButton, CheckBox
 from pymmcore_widgets import ObjectivesWidget
 from PyQt6.QtCore import QTimer
+from PyQt6.QtWidgets import QHBoxLayout
 
 # from napari.qt.threading import create_worker
 from napari.utils.notifications import show_warning, show_info, show_error
 
 from src.track.data_model.data_models import (
-    Objective,
     # OutputTranforms2D,
     # SegmentationImageData,
     SegmentationRequestClassic,
@@ -128,7 +128,8 @@ class MainWidget(Container):
                 self._z_stack,
                 self._focus_stack,
                 self._load_widg,
-                self._swap_chb,
+                # self._swap_chb,
+                # self._hide_prev_chb,
                 self._btn_remove_curr_gr,
                 # self._sigma_slider,
                 # self._gray_slider,
@@ -136,6 +137,9 @@ class MainWidget(Container):
             ]
         )
         self.native.layout().insertWidget(2, self._magnification_combo)
+        self.native.layout().insertLayout(
+            len(self.native.layout()) - 1, self._chb_layout
+        )
 
     def _build_ui(self):
         """Initializes ui elements for widget"""
@@ -186,6 +190,10 @@ class MainWidget(Container):
         self._focus_stack: PushButton = PushButton(text="Focus stack")
         self._z_stack: PushButton = PushButton(text="Z stack")
         self._swap_chb: CheckBox = CheckBox(text="Swap refl&trans")
+        self._hide_prev_btn: PushButton = PushButton(text="Select preview")
+        self._chb_layout: QHBoxLayout = QHBoxLayout()
+        self._chb_layout.addWidget(self._swap_chb.native)
+        self._chb_layout.addWidget(self._hide_prev_btn.native)
         self._grains = ComboBox(
             label="Current grain",
             choices=self.grains_connector._bindings_dict.keys(),
@@ -229,6 +237,10 @@ class MainWidget(Container):
         def _save_res(viewer):
             self._save_grain_data()
 
+        @self._viewer.bind_key("Control-P", overwrite=False)
+        def _prev_l(viewer):
+            self._select_preview()
+
         # assign callbacks to buttons
         self._create_grain_button.clicked.connect(_create_grain_key_bind)
         # self._run_button.clicked.connect(self._start_segmentation)
@@ -248,6 +260,7 @@ class MainWidget(Container):
         self._magnification_combo._combo._combo.currentIndexChanged.connect(
             self._schedule_viewer_fit
         )
+        self._hide_prev_btn.clicked.connect(_prev_l)
 
     def _schedule_viewer_fit(self):
         QTimer.singleShot(0, lambda: self._viewer.fit_to_view(margin=0.01))
@@ -488,6 +501,14 @@ class MainWidget(Container):
         )
 
         self._viewer.fit_to_view(margin=0.01)
+
+    def _select_preview(self):
+        try:
+            preview_id = self._viewer.layers.index("preview")
+            prev_layer = self._viewer.layers[preview_id]
+            self._viewer.layers.selection.select_only(prev_layer)
+        except ValueError:  # there is no preview layer so nothing to move
+            show_info("Preview was never activated.")
 
     def _calc_manual(self):
         # get layers
