@@ -94,7 +94,7 @@ class ImageSnapPage(QWizardPage):
         self.setSubTitle(subtitle)
         self.image_array: NDArray[np.uint8] | NDArray[np.uint16]
         self.microscope = microscope_controller
-        self.used_obj_label: str = self.microscope.getStateLabel("Objective")
+        self.used_obj_label: str = self.microscope.getCurrentConfig("Objective")
         self.scale: float
 
         layout = QVBoxLayout()
@@ -163,7 +163,7 @@ class SurfacePage(ImageSnapPage):
         else:
             img = self.microscope.snap()
         try:
-            obj = self.microscope.getStateLabel("Objective")
+            obj = self.microscope.getCurrentConfig("Objective")
             self.scale = self.microscope.getPixelSizeUm()
         except RuntimeError:
             obj = "None"
@@ -186,7 +186,7 @@ class EDFPage(ImageSnapPage):
         else:
             img = self.microscope.snap()
         try:
-            obj = self.microscope.getStateLabel("Objective")
+            obj = self.microscope.getCurrentConfig("Objective")
             self.scale = self.microscope.getPixelSizeUm()
         except RuntimeError:
             obj = "None"
